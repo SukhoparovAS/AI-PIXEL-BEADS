@@ -1,0 +1,395 @@
+/**
+ * Модуль для генерации печатных версий в формате A4
+ */
+
+import { SYMBOLS } from '../config/constants.js';
+import { rgbToHex } from '../utils/helpers.js';
+
+// Размеры A4 в пикселях при 300 DPI (для качественной печати)
+const A4_WIDTH_300DPI = 2480;  // 210 мм
+const A4_HEIGHT_300DPI = 3508; // 297 мм
+const A4_MARGIN = 100; // отступы в пикселях
+
+/**
+ * Вычисляет оптимальное количество листов для разбивки
+ * @param {number} contentWidth - ширина контента
+ * @param {number} contentHeight - высота контента
+ * @returns {{pagesX: number, pagesY: number, totalPages: number}}
+ */
+function calculateOptimalPages(contentWidth, contentHeight) {
+    const availableWidth = A4_WIDTH_300DPI - A4_MARGIN * 2;
+    const availableHeight = A4_HEIGHT_300DPI - A4_MARGIN * 2;
+
+    const pagesX = Math.max(1, Math.ceil(contentWidth / availableWidth));
+    const pagesY = Math.max(1, Math.ceil(contentHeight / availableHeight));
+
+    return {
+        pagesX,
+        pagesY,
+        totalPages: pagesX * pagesY
+    };
+}
+
+/**
+ * Генерирует печатную версию схемы с символами, разбитую на листы A4
+ * @param {number} beadWidth - ширина в бусинах
+ * @param {number} beadHeight - высота в бусинах
+ * @param {Array<Object>} palette - палитра цветов
+ * @param {Array<number>} assignments - массив индексов кластеров
+ * @param {number} cellSize - размер ячейки в пикселях
+ * @param {number} pagesX - количество листов по горизонтали (0 = автоматически)
+ * @param {number} pagesY - количество листов по вертикали (0 = автоматически)
+ * @returns {Array<HTMLCanvasElement>} массив canvas для каждого листа
+ */
+export function generatePrintSymbols(beadWidth, beadHeight, palette, assignments, cellSize, pagesX = 0, pagesY = 0) {
+    const contentWidth = beadWidth * cellSize;
+    const contentHeight = beadHeight * cellSize;
+
+    // Вычисляем оптимальное количество листов, если не указано
+    const optimal = calculateOptimalPages(contentWidth, contentHeight);
+    if (pagesX === 0) pagesX = optimal.pagesX;
+    if (pagesY === 0) pagesY = optimal.pagesY;
+
+    const availableWidth = A4_WIDTH_300DPI - A4_MARGIN * 2;
+    const availableHeight = A4_HEIGHT_300DPI - A4_MARGIN * 2;
+
+    const pages = [];
+    const beadsPerPageX = Math.ceil(beadWidth / pagesX);
+    const beadsPerPageY = Math.ceil(beadHeight / pagesY);
+
+    for (let pageY = 0; pageY < pagesY; pageY++) {
+        for (let pageX = 0; pageX < pagesX; pageX++) {
+            const canvas = document.createElement("canvas");
+            canvas.width = A4_WIDTH_300DPI;
+            canvas.height = A4_HEIGHT_300DPI;
+            const ctx = canvas.getContext("2d");
+
+            // Белый фон
+            ctx.fillStyle = "#ffffff";
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            // Вычисляем область схемы для этого листа
+            const startBeadX = pageX * beadsPerPageX;
+            const startBeadY = pageY * beadsPerPageY;
+            const endBeadX = Math.min(startBeadX + beadsPerPageX, beadWidth);
+            const endBeadY = Math.min(startBeadY + beadsPerPageY, beadHeight);
+
+            const beadsOnPageX = endBeadX - startBeadX;
+            const beadsOnPageY = endBeadY - startBeadY;
+
+            // Масштабируем под доступное пространство
+            const scaleX = availableWidth / (beadsOnPageX * cellSize);
+            const scaleY = availableHeight / (beadsOnPageY * cellSize);
+            const scale = Math.min(scaleX, scaleY);
+
+            const scaledCellSize = cellSize * scale;
+            const scaledWidth = beadsOnPageX * scaledCellSize;
+            const scaledHeight = beadsOnPageY * scaledCellSize;
+
+            const offsetX = A4_MARGIN + (availableWidth - scaledWidth) / 2;
+            const offsetY = A4_MARGIN + (availableHeight - scaledHeight) / 2;
+
+            // Рисуем схему
+            for (let by = startBeadY; by < endBeadY; by++) {
+                for (let bx = startBeadX; bx < endBeadX; bx++) {
+                    const i = by * beadWidth + bx;
+                    const cluster = assignments[i];
+                    const c = palette[cluster];
+                    const symbol = SYMBOLS[cluster] || "?";
+
+                    const localX = bx - startBeadX;
+                    const localY = by - startBeadY;
+
+                    const px = offsetX + localX * scaledCellSize;
+                    const py = offsetY + localY * scaledCellSize;
+
+                    // Фон ячейки
+                    ctx.fillStyle = `rgb(${c.r}, ${c.g}, ${c.b})`;
+                    ctx.fillRect(px, py, scaledCellSize, scaledCellSize);
+
+                    // Символ
+                    const brightness = (c.r * 299 + c.g * 587 + c.b * 114) / 1000;
+                    ctx.fillStyle = brightness > 128 ? "#000000" : "#ffffff";
+                    ctx.font = `${Math.round(scaledCellSize * 0.6)}px monospace`;
+                    ctx.textAlign = "center";
+                    ctx.textBaseline = "middle";
+                    ctx.fillText(
+                        symbol,
+                        px + scaledCellSize / 2,
+                        py + scaledCellSize / 2
+                    );
+                }
+            }
+
+            // Рисуем сетку
+            ctx.strokeStyle = "#d4d4d4";
+            ctx.lineWidth = 1;
+            for (let x = 0; x <= beadsOnPageX; x++) {
+                const px = offsetX + x * scaledCellSize + 0.5;
+                ctx.beginPath();
+                ctx.moveTo(px, offsetY);
+                ctx.lineTo(px, offsetY + scaledHeight);
+                ctx.stroke();
+            }
+            for (let y = 0; y <= beadsOnPageY; y++) {
+                const py = offsetY + y * scaledCellSize + 0.5;
+                ctx.beginPath();
+                ctx.moveTo(offsetX, py);
+                ctx.lineTo(offsetX + scaledWidth, py);
+                ctx.stroke();
+            }
+
+            // Номер листа
+            const pageNum = pageY * pagesX + pageX + 1;
+            ctx.fillStyle = "#666666";
+            ctx.font = "24px sans-serif";
+            ctx.textAlign = "right";
+            ctx.textBaseline = "bottom";
+            ctx.fillText(
+                `Страница ${pageNum} из ${pagesX * pagesY}`,
+                A4_WIDTH_300DPI - A4_MARGIN,
+                A4_HEIGHT_300DPI - A4_MARGIN
+            );
+
+            pages.push(canvas);
+        }
+    }
+
+    return { pages, pagesX, pagesY, optimal };
+}
+
+/**
+ * Генерирует печатную версию цветного изображения, разбитую на листы A4
+ * @param {number} beadWidth - ширина в бусинах
+ * @param {number} beadHeight - высота в бусинах
+ * @param {Array<Object>} palette - палитра цветов
+ * @param {Array<number>} assignments - массив индексов кластеров
+ * @param {boolean} showGrid - показывать сетку
+ * @param {number} pagesX - количество листов по горизонтали (0 = автоматически)
+ * @param {number} pagesY - количество листов по вертикали (0 = автоматически)
+ * @returns {Array<HTMLCanvasElement>} массив canvas для каждого листа
+ */
+export function generatePrintColor(beadWidth, beadHeight, palette, assignments, showGrid, pagesX = 0, pagesY = 0) {
+    const pixelSize = showGrid ? 8 : 1;
+    const contentWidth = beadWidth * pixelSize;
+    const contentHeight = beadHeight * pixelSize;
+
+    const optimal = calculateOptimalPages(contentWidth, contentHeight);
+    if (pagesX === 0) pagesX = optimal.pagesX;
+    if (pagesY === 0) pagesY = optimal.pagesY;
+
+    const availableWidth = A4_WIDTH_300DPI - A4_MARGIN * 2;
+    const availableHeight = A4_HEIGHT_300DPI - A4_MARGIN * 2;
+
+    const pages = [];
+    const beadsPerPageX = Math.ceil(beadWidth / pagesX);
+    const beadsPerPageY = Math.ceil(beadHeight / pagesY);
+
+    for (let pageY = 0; pageY < pagesY; pageY++) {
+        for (let pageX = 0; pageX < pagesX; pageX++) {
+            const canvas = document.createElement("canvas");
+            canvas.width = A4_WIDTH_300DPI;
+            canvas.height = A4_HEIGHT_300DPI;
+            const ctx = canvas.getContext("2d");
+
+            ctx.fillStyle = "#ffffff";
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            const startBeadX = pageX * beadsPerPageX;
+            const startBeadY = pageY * beadsPerPageY;
+            const endBeadX = Math.min(startBeadX + beadsPerPageX, beadWidth);
+            const endBeadY = Math.min(startBeadY + beadsPerPageY, beadHeight);
+
+            const beadsOnPageX = endBeadX - startBeadX;
+            const beadsOnPageY = endBeadY - startBeadY;
+
+            const scaleX = availableWidth / (beadsOnPageX * pixelSize);
+            const scaleY = availableHeight / (beadsOnPageY * pixelSize);
+            const scale = Math.min(scaleX, scaleY);
+
+            const scaledPixelSize = pixelSize * scale;
+            const scaledWidth = beadsOnPageX * scaledPixelSize;
+            const scaledHeight = beadsOnPageY * scaledPixelSize;
+
+            const offsetX = A4_MARGIN + (availableWidth - scaledWidth) / 2;
+            const offsetY = A4_MARGIN + (availableHeight - scaledHeight) / 2;
+
+            // Создаем ImageData для пикселей
+            const imgData = ctx.createImageData(scaledWidth, scaledHeight);
+            const data = imgData.data;
+
+            for (let by = startBeadY; by < endBeadY; by++) {
+                for (let bx = startBeadX; bx < endBeadX; bx++) {
+                    const i = by * beadWidth + bx;
+                    const cluster = assignments[i];
+                    const c = palette[cluster];
+
+                    const localX = bx - startBeadX;
+                    const localY = by - startBeadY;
+
+                    for (let sy = 0; sy < scaledPixelSize; sy++) {
+                        for (let sx = 0; sx < scaledPixelSize; sx++) {
+                            const px = localX * scaledPixelSize + sx;
+                            const py = localY * scaledPixelSize + sy;
+                            const idx = (py * scaledWidth + px) * 4;
+
+                            if (showGrid && (sx === 0 || sy === 0 || sx === scaledPixelSize - 1 || sy === scaledPixelSize - 1)) {
+                                data[idx] = 80;
+                                data[idx + 1] = 80;
+                                data[idx + 2] = 80;
+                            } else {
+                                data[idx] = c.r;
+                                data[idx + 1] = c.g;
+                                data[idx + 2] = c.b;
+                            }
+                            data[idx + 3] = 255;
+                        }
+                    }
+                }
+            }
+
+            ctx.putImageData(imgData, offsetX, offsetY);
+
+            const pageNum = pageY * pagesX + pageX + 1;
+            ctx.fillStyle = "#666666";
+            ctx.font = "24px sans-serif";
+            ctx.textAlign = "right";
+            ctx.textBaseline = "bottom";
+            ctx.fillText(
+                `Страница ${pageNum} из ${pagesX * pagesY}`,
+                A4_WIDTH_300DPI - A4_MARGIN,
+                A4_HEIGHT_300DPI - A4_MARGIN
+            );
+
+            pages.push(canvas);
+        }
+    }
+
+    return { pages, pagesX, pagesY, optimal };
+}
+
+/**
+ * Генерирует печатную версию списка бусин, разбитую на листы A4
+ * @param {Array<Object>} palette - палитра цветов
+ * @param {Array<number>} assignments - массив индексов кластеров
+ * @param {number} beadWidth - ширина схемы
+ * @param {number} beadHeight - высота схемы
+ * @param {number} rowsPerPage - количество строк на странице (0 = автоматически)
+ * @returns {Array<HTMLCanvasElement>} массив canvas для каждого листа
+ */
+export function generatePrintList(palette, assignments, beadWidth, beadHeight, rowsPerPage = 0) {
+    const counts = new Array(palette.length).fill(0);
+    assignments.forEach(clusterIndex => {
+        counts[clusterIndex] = (counts[clusterIndex] || 0) + 1;
+    });
+
+    const totalRows = palette.length;
+    const rowHeight = 50;
+    const headerHeight = 100;
+    const padding = 40;
+
+    // Вычисляем оптимальное количество строк на странице
+    const availableHeight = A4_HEIGHT_300DPI - A4_MARGIN * 2 - headerHeight;
+    const optimalRowsPerPage = rowsPerPage || Math.max(1, Math.floor(availableHeight / rowHeight));
+    const totalPages = Math.ceil(totalRows / optimalRowsPerPage);
+
+    const pages = [];
+
+    for (let page = 0; page < totalPages; page++) {
+        const canvas = document.createElement("canvas");
+        canvas.width = A4_WIDTH_300DPI;
+        canvas.height = A4_HEIGHT_300DPI;
+        const ctx = canvas.getContext("2d");
+
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+        const startRow = page * optimalRowsPerPage;
+        const endRow = Math.min(startRow + optimalRowsPerPage, totalRows);
+        const rowsOnPage = endRow - startRow;
+
+        // Заголовок
+        ctx.fillStyle = "#0f172a";
+        ctx.font = "bold 32px system-ui, sans-serif";
+        ctx.textAlign = "left";
+        ctx.textBaseline = "top";
+        ctx.fillText("Список бусин для вышивки", A4_MARGIN, A4_MARGIN);
+
+        ctx.fillStyle = "#6b7280";
+        ctx.font = "16px system-ui, sans-serif";
+        ctx.fillText(
+            `Размер схемы: ${beadWidth}×${beadHeight} бусин | Итого: ${assignments.length} бусин`,
+            A4_MARGIN,
+            A4_MARGIN + 40
+        );
+
+        const startY = A4_MARGIN + headerHeight;
+        const tableWidth = A4_WIDTH_300DPI - A4_MARGIN * 2;
+
+        // Заголовок таблицы
+        ctx.fillStyle = "#1e293b";
+        ctx.fillRect(A4_MARGIN, startY - 40, tableWidth, 35);
+
+        ctx.fillStyle = "#e5e7eb";
+        ctx.font = "bold 14px system-ui, sans-serif";
+        ctx.fillText("№", A4_MARGIN + 20, startY - 25);
+        ctx.fillText("Символ", A4_MARGIN + 80, startY - 25);
+        ctx.fillText("Цвет", A4_MARGIN + 150, startY - 25);
+        ctx.fillText("HEX", A4_MARGIN + 300, startY - 25);
+        ctx.fillText("RGB", A4_MARGIN + 450, startY - 25);
+        ctx.fillText("Количество", A4_MARGIN + 700, startY - 25);
+
+        // Строки таблицы
+        for (let i = startRow; i < endRow; i++) {
+            const c = palette[i];
+            const hex = rgbToHex(c.r, c.g, c.b);
+            const symbol = SYMBOLS[i] || "?";
+            const count = counts[i] || 0;
+            const rgb = `rgb(${c.r}, ${c.g}, ${c.b})`;
+
+            const y = startY + (i - startRow) * rowHeight;
+
+            if ((i - startRow) % 2 === 0) {
+                ctx.fillStyle = "#f8fafc";
+                ctx.fillRect(A4_MARGIN, y, tableWidth, rowHeight);
+            }
+
+            ctx.fillStyle = "#0f172a";
+            ctx.font = "16px system-ui, sans-serif";
+            ctx.textBaseline = "middle";
+            ctx.fillText(String(i + 1), A4_MARGIN + 20, y + rowHeight / 2);
+
+            ctx.font = "bold 20px monospace";
+            ctx.fillText(symbol, A4_MARGIN + 80, y + rowHeight / 2);
+
+            ctx.fillStyle = `rgb(${c.r}, ${c.g}, ${c.b})`;
+            ctx.fillRect(A4_MARGIN + 150, y + 10, 30, 30);
+            ctx.strokeStyle = "#334155";
+            ctx.lineWidth = 1;
+            ctx.strokeRect(A4_MARGIN + 150, y + 10, 30, 30);
+
+            ctx.fillStyle = "#0f172a";
+            ctx.font = "16px monospace";
+            ctx.fillText(hex, A4_MARGIN + 300, y + rowHeight / 2);
+            ctx.fillText(rgb, A4_MARGIN + 450, y + rowHeight / 2);
+
+            ctx.font = "bold 16px system-ui, sans-serif";
+            ctx.fillText(String(count), A4_MARGIN + 700, y + rowHeight / 2);
+        }
+
+        // Номер страницы
+        ctx.fillStyle = "#666666";
+        ctx.font = "20px sans-serif";
+        ctx.textAlign = "right";
+        ctx.textBaseline = "bottom";
+        ctx.fillText(
+            `Страница ${page + 1} из ${totalPages}`,
+            A4_WIDTH_300DPI - A4_MARGIN,
+            A4_HEIGHT_300DPI - A4_MARGIN
+        );
+
+        pages.push(canvas);
+    }
+
+    return { pages, rowsPerPage: optimalRowsPerPage, totalPages };
+}
