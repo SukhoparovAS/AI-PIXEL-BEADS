@@ -9,6 +9,7 @@ import StatusManager from './ui/statusManager.js';
 import LegendManager from './ui/legendManager.js';
 import ImageViewer from './ui/imageViewer.js';
 import ProgressManager from './ui/progressManager.js';
+import ProjectManager from './ui/projectManager.js';
 import { drawColorCanvas } from './canvas/colorCanvas.js';
 import { drawSymbolCanvas } from './canvas/symbolCanvas.js';
 import { generateListImage } from './canvas/listImage.js';
@@ -69,7 +70,21 @@ class App {
             colorCanvas: document.getElementById("colorCanvas"),
             symbolCanvas: document.getElementById("symbolCanvas"),
             sourceCanvas: document.getElementById("sourceCanvas"),
-            legendBody: document.getElementById("legendBody")
+            legendBody: document.getElementById("legendBody"),
+            saveProjectBtn: document.getElementById("saveProjectBtn"),
+            loadProjectBtn: document.getElementById("loadProjectBtn"),
+            projectLoadModal: document.getElementById("projectLoadModal"),
+            projectList: document.getElementById("projectList"),
+            projectLoadCancelBtn: document.getElementById("projectLoadCancelBtn"),
+            projectLoadClearBtn: document.getElementById("projectLoadClearBtn"),
+            projectSaveModal: document.getElementById("projectSaveModal"),
+            projectNameInput: document.getElementById("projectNameInput"),
+            projectSaveCancelBtn: document.getElementById("projectSaveCancelBtn"),
+            projectSaveConfirmBtn: document.getElementById("projectSaveConfirmBtn"),
+            projectSaveAsNewBtn: document.getElementById("projectSaveAsNewBtn"),
+            projectSaveWarning: document.getElementById("projectSaveWarning"),
+            currentProjectName: document.getElementById("currentProjectName"),
+            projectSaveBtnText: document.getElementById("projectSaveBtnText")
         };
     }
 
@@ -86,6 +101,7 @@ class App {
         );
         this.imageViewer = new ImageViewer();
         this.progressManager = new ProgressManager();
+        this.projectManager = new ProjectManager();
     }
 
     /**
@@ -99,7 +115,9 @@ class App {
             assignments: [],
             printType: null, // 'color', 'symbol', 'list'
             editingColorIndex: null, // Индекс цвета в палитре, который редактируется
-            printPages: [] // Сохраненные страницы для PDF экспорта
+            printPages: [], // Сохраненные страницы для PDF экспорта
+            currentProjectId: null, // ID текущего загруженного проекта
+            imageFile: null // Сохраненный файл изображения для восстановления
         };
     }
 
@@ -138,13 +156,6 @@ class App {
         this.elements.colorPicker.addEventListener("input", () => this.updateColorInputs());
         this.elements.colorHexInput.addEventListener("input", () => this.updateColorFromHex());
         
-        // Закрытие модального окна редактирования цвета по Escape
-        document.addEventListener("keydown", (e) => {
-            if (e.key === "Escape" && this.elements.colorEditModal.style.display === "flex") {
-                this.closeColorEditModal();
-            }
-        });
-        
         // Обработчики для обновления превью и валидации
         this.elements.printPagesX.addEventListener("input", () => {
             this.validatePrintPages();
@@ -166,6 +177,38 @@ class App {
         this.elements.symbolCanvas.addEventListener("click", () => {
             if (this.elements.symbolCanvas.width > 0 && this.elements.symbolCanvas.height > 0) {
                 this.imageViewer.open(this.elements.symbolCanvas);
+            }
+        });
+
+        // Обработчики для работы с проектами
+        this.elements.saveProjectBtn.addEventListener("click", () => this.handleSaveProject());
+        this.elements.loadProjectBtn.addEventListener("click", () => this.handleLoadProject());
+        this.elements.projectLoadCancelBtn.addEventListener("click", () => this.closeProjectLoadModal());
+        this.elements.projectLoadClearBtn.addEventListener("click", () => this.handleClearAllProjects());
+        this.elements.projectSaveCancelBtn.addEventListener("click", () => this.closeProjectSaveModal());
+        this.elements.projectSaveConfirmBtn.addEventListener("click", () => this.confirmSaveProject(false));
+        this.elements.projectSaveAsNewBtn.addEventListener("click", () => this.confirmSaveProject(true));
+        this.elements.projectLoadModal.addEventListener("click", (e) => {
+            if (e.target === this.elements.projectLoadModal) {
+                this.closeProjectLoadModal();
+            }
+        });
+        this.elements.projectSaveModal.addEventListener("click", (e) => {
+            if (e.target === this.elements.projectSaveModal) {
+                this.closeProjectSaveModal();
+            }
+        });
+        
+        // Закрытие модальных окон по Escape
+        document.addEventListener("keydown", (e) => {
+            if (e.key === "Escape") {
+                if (this.elements.colorEditModal.style.display === "flex") {
+                    this.closeColorEditModal();
+                } else if (this.elements.projectLoadModal.style.display === "flex") {
+                    this.closeProjectLoadModal();
+                } else if (this.elements.projectSaveModal.style.display === "flex") {
+                    this.closeProjectSaveModal();
+                }
             }
         });
     }
@@ -353,10 +396,11 @@ class App {
                         this.openColorEditModal(colorIndex);
                     });
 
-                    // Показываем кнопки печати
-                    this.elements.printColorBtn.style.display = "inline-flex";
-                    this.elements.printSymbolBtn.style.display = "inline-flex";
-                    this.elements.printListBtn.style.display = "inline-flex";
+            // Показываем кнопки печати и сохранения
+            this.elements.printColorBtn.style.display = "inline-flex";
+            this.elements.printSymbolBtn.style.display = "inline-flex";
+            this.elements.printListBtn.style.display = "inline-flex";
+            this.elements.saveProjectBtn.style.display = "inline-flex";
 
                     // Скрываем прогресс-бар
                     if (progressBar) {
@@ -1237,6 +1281,405 @@ class App {
             this.state.assignments,
             cellSize
         );
+    }
+
+    /**
+     * Обрабатывает сохранение проекта
+     */
+    handleSaveProject() {
+        if (this.state.palette.length === 0 || this.state.assignments.length === 0) {
+            this.statusManager.error("Сначала сгенерируйте схему.");
+            return;
+        }
+
+        // Проверяем, есть ли открытый проект
+        const hasCurrentProject = this.state.currentProjectId !== null;
+        
+        if (hasCurrentProject) {
+            // Загружаем информацию о текущем проекте
+            const currentProject = this.projectManager.loadProject(this.state.currentProjectId);
+            if (currentProject) {
+                // Показываем предупреждение о перезаписи
+                this.elements.projectSaveWarning.style.display = "block";
+                this.elements.currentProjectName.textContent = currentProject.name;
+                this.elements.projectNameInput.value = currentProject.name;
+                this.elements.projectSaveAsNewBtn.style.display = "inline-flex";
+                this.elements.projectSaveBtnText.textContent = "Перезаписать";
+            } else {
+                // Проект не найден, скрываем предупреждение
+                this.elements.projectSaveWarning.style.display = "none";
+                this.elements.projectSaveAsNewBtn.style.display = "none";
+                this.elements.projectNameInput.value = `Проект ${new Date().toLocaleString('ru-RU')}`;
+                this.elements.projectSaveBtnText.textContent = "Сохранить";
+            }
+        } else {
+            // Новый проект
+            this.elements.projectSaveWarning.style.display = "none";
+            this.elements.projectSaveAsNewBtn.style.display = "none";
+            this.elements.projectNameInput.value = `Проект ${new Date().toLocaleString('ru-RU')}`;
+            this.elements.projectSaveBtnText.textContent = "Сохранить";
+        }
+
+        // Показываем модальное окно
+        this.elements.projectSaveModal.style.display = "flex";
+        this.elements.projectNameInput.focus();
+        this.elements.projectNameInput.select();
+    }
+
+    /**
+     * Подтверждает сохранение проекта
+     * @param {boolean} saveAsNew - сохранить как новый проект (true) или перезаписать текущий (false)
+     */
+    async confirmSaveProject(saveAsNew = false) {
+        const projectName = this.elements.projectNameInput.value.trim();
+        if (!projectName) {
+            this.statusManager.error("Введите название проекта.");
+            return;
+        }
+
+        try {
+            // Показываем прогресс
+            const progressBar = this.progressManager.show(
+                'saveProject',
+                saveAsNew ? 'Создание нового проекта...' : 'Сохранение проекта...',
+                this.elements.progressContainer
+            );
+
+            // Получаем изображение как base64
+            const image = this.imageProcessor.getImage();
+            let imageData = null;
+            if (image && this.elements.sourceCanvas.width > 0) {
+                imageData = this.elements.sourceCanvas.toDataURL('image/png');
+            }
+
+            // Создаем миниатюру из цветного canvas
+            const thumbnail = this.projectManager.createThumbnail(this.elements.colorCanvas);
+
+            // Определяем ID проекта
+            let projectId = null;
+            if (saveAsNew) {
+                // Создаем новый проект (не передаем ID)
+                projectId = null;
+            } else {
+                // Перезаписываем текущий проект (если есть)
+                projectId = this.state.currentProjectId;
+            }
+
+            // Сохраняем проект
+            const savedProjectId = this.projectManager.saveProject({
+                id: projectId,
+                name: projectName,
+                settings: {
+                    beadWidth: parseInt(this.elements.beadWidthInput.value, 10),
+                    colorCount: parseInt(this.elements.colorCountInput.value, 10),
+                    autoColorCount: this.elements.autoColorCountCheckbox.checked,
+                    showGrid: this.elements.showGridCheckbox.checked
+                },
+                results: {
+                    beadWidth: this.state.beadWidth,
+                    beadHeight: this.state.beadHeight,
+                    palette: this.state.palette,
+                    assignments: this.state.assignments
+                },
+                imageData: imageData,
+                thumbnail: thumbnail
+            });
+
+            // Обновляем текущий ID проекта
+            this.state.currentProjectId = savedProjectId;
+
+            this.progressManager.update('saveProject', 100, 'Готово!');
+            setTimeout(() => {
+                this.progressManager.hide('saveProject');
+            }, 500);
+
+            this.closeProjectSaveModal();
+            const message = saveAsNew ? 
+                `Новый проект "${projectName}" успешно создан.` : 
+                `Проект "${projectName}" успешно сохранен.`;
+            this.statusManager.ok(message);
+        } catch (error) {
+            console.error('Ошибка при сохранении проекта:', error);
+            this.progressManager.hide('saveProject');
+            this.statusManager.error(`Ошибка при сохранении: ${error.message}`);
+        }
+    }
+
+    /**
+     * Закрывает модальное окно сохранения проекта
+     */
+    closeProjectSaveModal() {
+        this.elements.projectSaveModal.style.display = "none";
+        this.elements.projectNameInput.value = "";
+        this.elements.projectSaveWarning.style.display = "none";
+        this.elements.projectSaveAsNewBtn.style.display = "none";
+        this.elements.projectSaveBtnText.textContent = "Сохранить";
+    }
+
+    /**
+     * Обрабатывает загрузку проекта
+     */
+    handleLoadProject() {
+        this.updateProjectList();
+        this.elements.projectLoadModal.style.display = "flex";
+    }
+
+    /**
+     * Обновляет список проектов в модальном окне
+     */
+    updateProjectList() {
+        const projects = this.projectManager.getAllProjects();
+        const projectList = this.elements.projectList;
+
+        if (projects.length === 0) {
+            projectList.innerHTML = `
+                <div style="text-align: center; padding: 40px; color: #94a3b8;">
+                    <div style="font-size: 48px; margin-bottom: 16px;">📭</div>
+                    <div>Нет сохраненных проектов</div>
+                </div>
+            `;
+            this.elements.projectLoadClearBtn.style.display = "none";
+            return;
+        }
+
+        this.elements.projectLoadClearBtn.style.display = "inline-flex";
+
+        projectList.innerHTML = projects.map(project => {
+            const date = new Date(project.updatedAt);
+            const dateStr = date.toLocaleString('ru-RU', {
+                day: '2-digit',
+                month: '2-digit',
+                year: 'numeric',
+                hour: '2-digit',
+                minute: '2-digit'
+            });
+
+            return `
+                <div class="project-item" data-project-id="${project.id}" style="
+                    background: linear-gradient(135deg, #1e293b, #334155);
+                    border: 2px solid #475569;
+                    border-radius: 12px;
+                    padding: 16px;
+                    display: flex;
+                    gap: 16px;
+                    align-items: center;
+                    cursor: pointer;
+                    transition: all 0.2s ease;
+                ">
+                    ${project.thumbnail ? `
+                        <img src="${project.thumbnail}" alt="Превью" style="
+                            width: 80px;
+                            height: 80px;
+                            object-fit: cover;
+                            border-radius: 8px;
+                            border: 1px solid #475569;
+                        ">
+                    ` : `
+                        <div style="
+                            width: 80px;
+                            height: 80px;
+                            background: linear-gradient(135deg, #334155, #475569);
+                            border-radius: 8px;
+                            display: flex;
+                            align-items: center;
+                            justify-content: center;
+                            color: #94a3b8;
+                            font-size: 24px;
+                        ">📄</div>
+                    `}
+                    <div style="flex: 1; min-width: 0;">
+                        <div style="font-weight: 600; color: #f1f5f9; margin-bottom: 4px; font-size: 16px;">${project.name}</div>
+                        <div style="font-size: 12px; color: #94a3b8; margin-bottom: 4px;">
+                            ${project.results.beadWidth}×${project.results.beadHeight} бусин, ${project.results.palette.length} цветов
+                        </div>
+                        <div style="font-size: 11px; color: #64748b;">Обновлено: ${dateStr}</div>
+                    </div>
+                    <div style="display: flex; gap: 8px;">
+                        <button class="btn-secondary btn" data-action="load" data-project-id="${project.id}" style="
+                            padding: 8px 16px;
+                            font-size: 14px;
+                        ">Загрузить</button>
+                        <button class="btn-secondary btn" data-action="delete" data-project-id="${project.id}" style="
+                            padding: 8px 12px;
+                            font-size: 14px;
+                            color: #ef4444;
+                        " title="Удалить">🗑️</button>
+                    </div>
+                </div>
+            `;
+        }).join('');
+
+        // Добавляем обработчики событий
+        projectList.querySelectorAll('[data-action="load"]').forEach(btn => {
+            btn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                const projectId = btn.getAttribute('data-project-id');
+                this.loadProjectById(projectId);
+            });
+        });
+
+        projectList.querySelectorAll('[data-action="delete"]').forEach(btn => {
+            btn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                const projectId = btn.getAttribute('data-project-id');
+                this.deleteProject(projectId);
+            });
+        });
+
+        // Загрузка по клику на карточку проекта
+        projectList.querySelectorAll('.project-item').forEach(item => {
+            item.addEventListener('click', (e) => {
+                if (!e.target.closest('button')) {
+                    const projectId = item.getAttribute('data-project-id');
+                    this.loadProjectById(projectId);
+                }
+            });
+        });
+    }
+
+    /**
+     * Загружает проект по ID
+     * @param {string} projectId - ID проекта
+     */
+    async loadProjectById(projectId) {
+        try {
+            const project = this.projectManager.loadProject(projectId);
+            if (!project) {
+                this.statusManager.error("Проект не найден.");
+                return;
+            }
+
+            // Показываем прогресс
+            const progressBar = this.progressManager.show(
+                'loadProject',
+                'Загрузка проекта...',
+                this.elements.progressContainer
+            );
+
+            // Восстанавливаем настройки
+            this.elements.beadWidthInput.value = project.settings.beadWidth;
+            this.elements.colorCountInput.value = project.settings.colorCount;
+            this.elements.autoColorCountCheckbox.checked = project.settings.autoColorCount;
+            this.elements.showGridCheckbox.checked = project.settings.showGrid;
+
+            // Обновляем состояние
+            this.state.beadWidth = project.results.beadWidth;
+            this.state.beadHeight = project.results.beadHeight;
+            this.state.palette = project.results.palette;
+            this.state.assignments = project.results.assignments;
+            this.state.currentProjectId = project.id;
+
+            // Восстанавливаем изображение, если есть
+            if (project.imageData) {
+                this.progressManager.update('loadProject', 30, 'Восстановление изображения...');
+                const img = new Image();
+                await new Promise((resolve, reject) => {
+                    img.onload = () => {
+                        this.imageProcessor.loadedImage = img;
+                        this.elements.sourceCanvas.width = img.width;
+                        this.elements.sourceCanvas.height = img.height;
+                        const ctx = this.elements.sourceCanvas.getContext('2d');
+                        ctx.drawImage(img, 0, 0);
+                        resolve();
+                    };
+                    img.onerror = reject;
+                    img.src = project.imageData;
+                });
+            }
+
+            this.progressManager.update('loadProject', 60, 'Восстановление схемы...');
+
+            // Перерисовываем canvas
+            const cellSize = 28;
+            drawColorCanvas(
+                this.elements.colorCanvas,
+                this.state.beadWidth,
+                this.state.beadHeight,
+                this.state.palette,
+                this.state.assignments,
+                project.settings.showGrid,
+                cellSize
+            );
+
+            drawSymbolCanvas(
+                this.elements.symbolCanvas,
+                this.state.beadWidth,
+                this.state.beadHeight,
+                this.state.palette,
+                this.state.assignments,
+                cellSize
+            );
+
+            // Обновляем легенду
+            this.legendManager.update(this.state.palette, this.state.assignments, (colorIndex) => {
+                this.openColorEditModal(colorIndex);
+            });
+
+            // Показываем кнопки
+            this.elements.printColorBtn.style.display = "inline-flex";
+            this.elements.printSymbolBtn.style.display = "inline-flex";
+            this.elements.printListBtn.style.display = "inline-flex";
+            this.elements.saveProjectBtn.style.display = "inline-flex";
+
+            // Обновляем высоту
+            this.updateHeightPreview();
+
+            this.progressManager.update('loadProject', 100, 'Готово!');
+            setTimeout(() => {
+                this.progressManager.hide('loadProject');
+            }, 500);
+
+            this.closeProjectLoadModal();
+            this.statusManager.ok(`Проект "${project.name}" успешно загружен.`);
+        } catch (error) {
+            console.error('Ошибка при загрузке проекта:', error);
+            this.progressManager.hide('loadProject');
+            this.statusManager.error(`Ошибка при загрузке: ${error.message}`);
+        }
+    }
+
+    /**
+     * Удаляет проект
+     * @param {string} projectId - ID проекта
+     */
+    deleteProject(projectId) {
+        if (!confirm('Вы уверены, что хотите удалить этот проект?')) {
+            return;
+        }
+
+        if (this.projectManager.deleteProject(projectId)) {
+            if (this.state.currentProjectId === projectId) {
+                this.state.currentProjectId = null;
+            }
+            this.updateProjectList();
+            this.statusManager.ok("Проект удален.");
+        } else {
+            this.statusManager.error("Не удалось удалить проект.");
+        }
+    }
+
+    /**
+     * Очищает все проекты
+     */
+    handleClearAllProjects() {
+        if (!confirm('Вы уверены, что хотите удалить ВСЕ сохраненные проекты? Это действие нельзя отменить.')) {
+            return;
+        }
+
+        if (this.projectManager.clearAll()) {
+            this.state.currentProjectId = null;
+            this.updateProjectList();
+            this.statusManager.ok("Все проекты удалены.");
+        } else {
+            this.statusManager.error("Не удалось очистить проекты.");
+        }
+    }
+
+    /**
+     * Закрывает модальное окно загрузки проекта
+     */
+    closeProjectLoadModal() {
+        this.elements.projectLoadModal.style.display = "none";
     }
 }
 

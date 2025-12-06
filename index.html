@@ -75,6 +75,16 @@
                 <span>⚡</span>
                 <span>Сгенерировать схему</span>
             </button>
+            <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+                <button class="btn-secondary btn" id="saveProjectBtn" aria-label="Сохранить проект" style="display: none;">
+                    <span>💾</span>
+                    <span>Сохранить проект</span>
+                </button>
+                <button class="btn-secondary btn" id="loadProjectBtn" aria-label="Загрузить проект">
+                    <span>📂</span>
+                    <span>Загрузить проект</span>
+                </button>
+            </div>
             <div id="status" class="status" role="status" aria-live="polite">
                 Изображение ещё не загружено.
             </div>
@@ -210,6 +220,58 @@
             <button class="btn" id="printDownloadBtn" aria-label="Скачать страницы" style="display: none;">
                 <span>💾</span>
                 <span>Скачать</span>
+            </button>
+        </div>
+    </div>
+</div>
+
+<!-- Модальное окно для загрузки проектов -->
+<div id="projectLoadModal" role="dialog" aria-labelledby="projectLoadModalTitle" aria-modal="true" style="display: none; position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: rgba(0,0,0,0.7); z-index: 1001; align-items: center; justify-content: center;">
+    <div style="background: #020617; border-radius: 16px; padding: 24px; max-width: 600px; width: 90%; max-height: 80vh; overflow-y: auto; border: 1px solid #1e293b;">
+        <h2 id="projectLoadModalTitle" style="margin-top: 0; margin-bottom: 20px;">📂 Загрузить проект</h2>
+        <div id="projectList" style="display: flex; flex-direction: column; gap: 12px; margin-bottom: 20px;">
+            <div style="text-align: center; padding: 40px; color: #94a3b8;">
+                Загрузка проектов...
+            </div>
+        </div>
+        <div style="display: flex; gap: 12px; justify-content: flex-end; flex-wrap: wrap;">
+            <button class="btn-secondary btn" id="projectLoadCancelBtn" aria-label="Отменить">Отмена</button>
+            <button class="btn-secondary btn" id="projectLoadClearBtn" aria-label="Очистить все проекты" style="display: none;">🗑️ Очистить все</button>
+        </div>
+    </div>
+</div>
+
+<!-- Модальное окно для сохранения проекта -->
+<div id="projectSaveModal" role="dialog" aria-labelledby="projectSaveModalTitle" aria-modal="true" style="display: none; position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: rgba(0,0,0,0.7); z-index: 1001; align-items: center; justify-content: center;">
+    <div style="background: #020617; border-radius: 16px; padding: 24px; max-width: 450px; width: 90%; border: 1px solid #1e293b;">
+        <h2 id="projectSaveModalTitle" style="margin-top: 0; margin-bottom: 20px;">💾 Сохранить проект</h2>
+        
+        <!-- Предупреждение о перезаписи -->
+        <div id="projectSaveWarning" style="display: none; background: rgba(251, 191, 36, 0.1); border: 1px solid rgba(251, 191, 36, 0.3); border-radius: 8px; padding: 12px; margin-bottom: 16px;">
+            <div style="display: flex; align-items: start; gap: 8px;">
+                <span style="font-size: 18px;">⚠️</span>
+                <div style="flex: 1;">
+                    <div style="font-weight: 600; color: #fbbf24; margin-bottom: 4px;">Перезапись проекта</div>
+                    <div style="font-size: 13px; color: #cbd5e1;">
+                        Будет перезаписан проект: <strong id="currentProjectName" style="color: #fbbf24;"></strong>
+                    </div>
+                </div>
+            </div>
+        </div>
+        
+        <div class="control-group" style="margin-bottom: 16px;">
+            <label style="display: block; margin-bottom: 8px; color: #cbd5f5;">Название проекта:</label>
+            <input type="text" id="projectNameInput" placeholder="Введите название проекта" style="width: 100%; padding: 10px; background: #0f172a; border: 1px solid #334155; border-radius: 8px; color: #f1f5f9; font-size: 14px;">
+        </div>
+        <div style="display: flex; gap: 12px; justify-content: flex-end; flex-wrap: wrap;">
+            <button class="btn-secondary btn" id="projectSaveCancelBtn" aria-label="Отменить">Отмена</button>
+            <button class="btn-secondary btn" id="projectSaveAsNewBtn" aria-label="Сохранить как новый проект" style="display: none;">
+                <span>📄</span>
+                <span>Сохранить как новый</span>
+            </button>
+            <button class="btn" id="projectSaveConfirmBtn" aria-label="Сохранить">
+                <span>💾</span>
+                <span id="projectSaveBtnText">Сохранить</span>
             </button>
         </div>
     </div>

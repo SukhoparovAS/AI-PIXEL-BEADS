@@ -118,6 +118,45 @@
     }
 }
 
+/* Стили для проектов */
+.project-item {
+    transition: all var(--transition-base);
+}
+
+.project-item:hover {
+    border-color: var(--accent-primary) !important;
+    transform: translateY(-2px);
+    box-shadow: var(--shadow-md);
+}
+
+.project-item:active {
+    transform: translateY(0);
+}
+
+#projectList {
+    max-height: 60vh;
+    overflow-y: auto;
+    padding-right: 8px;
+}
+
+#projectList::-webkit-scrollbar {
+    width: 8px;
+}
+
+#projectList::-webkit-scrollbar-track {
+    background: var(--bg-tertiary);
+    border-radius: 4px;
+}
+
+#projectList::-webkit-scrollbar-thumb {
+    background: var(--border-secondary);
+    border-radius: 4px;
+}
+
+#projectList::-webkit-scrollbar-thumb:hover {
+    background: var(--accent-primary);
+}
+
 * {
     box-sizing: border-box;
     margin: 0;
