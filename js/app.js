@@ -8,6 +8,7 @@ import BeadGenerator from './core/beadGenerator.js';
 import StatusManager from './ui/statusManager.js';
 import LegendManager from './ui/legendManager.js';
 import ImageViewer from './ui/imageViewer.js';
+import ProgressManager from './ui/progressManager.js';
 import { drawColorCanvas } from './canvas/colorCanvas.js';
 import { drawSymbolCanvas } from './canvas/symbolCanvas.js';
 import { generateListImage } from './canvas/listImage.js';
@@ -64,6 +65,7 @@ class App {
             colorEditCancelBtn: document.getElementById("colorEditCancelBtn"),
             colorEditConfirmBtn: document.getElementById("colorEditConfirmBtn"),
             statusEl: document.getElementById("status"),
+            progressContainer: document.getElementById("progressContainer"),
             colorCanvas: document.getElementById("colorCanvas"),
             symbolCanvas: document.getElementById("symbolCanvas"),
             sourceCanvas: document.getElementById("sourceCanvas"),
@@ -83,6 +85,7 @@ class App {
             this.elements.downloadListBtn
         );
         this.imageViewer = new ImageViewer();
+        this.progressManager = new ProgressManager();
     }
 
     /**
@@ -252,71 +255,139 @@ class App {
             const beadWidth = parseInt(this.elements.beadWidthInput.value, 10);
             let colorCount = parseInt(this.elements.colorCountInput.value, 10);
             
-            // Если включено автоопределение, определяем количество цветов
-            if (this.elements.autoColorCountCheckbox.checked) {
-                colorCount = this.imageProcessor.estimateUniqueColors(60);
-                this.elements.colorCountInput.value = String(colorCount);
+            // Показываем индикатор загрузки на кнопке
+            this.elements.convertBtn.classList.add('loading');
+            this.elements.convertBtn.disabled = true;
+            
+            // Показываем прогресс-бар для больших изображений
+            const image = this.imageProcessor.getImage();
+            const totalPixels = image ? image.width * image.height : 0;
+            const isLarge = totalPixels > 500000; // Более 500k пикселей
+            
+            let progressBar = null;
+            if (isLarge) {
+                progressBar = this.progressManager.show(
+                    'convert',
+                    'Обработка изображения...',
+                    this.elements.progressContainer,
+                    () => {
+                        // Отмена не поддерживается для генерации, но можно скрыть прогресс
+                        this.progressManager.hide('convert');
+                        this.elements.convertBtn.classList.remove('loading');
+                        this.elements.convertBtn.disabled = false;
+                    }
+                );
             }
             
-            const cellSize = 28; // Максимальное качество по умолчанию
+            // Обрабатываем асинхронно для неблокирования UI
+            setTimeout(() => {
+                try {
+                    // Если включено автоопределение, определяем количество цветов
+                    if (this.elements.autoColorCountCheckbox.checked) {
+                        if (progressBar) {
+                            this.progressManager.update('convert', 10, 'Определение количества цветов...');
+                        }
+                        colorCount = this.imageProcessor.estimateUniqueColors(60);
+                        this.elements.colorCountInput.value = String(colorCount);
+                    }
+                    
+                    const cellSize = 28; // Максимальное качество по умолчанию
 
-            // Генерируем схему
-            const result = this.beadGenerator.generate(beadWidth, colorCount);
+                    // Генерируем схему
+                    if (progressBar) {
+                        this.progressManager.update('convert', 30, 'Кластеризация цветов...');
+                    }
+                    
+                    const result = this.beadGenerator.generate(beadWidth, colorCount);
+                    
+                    if (progressBar) {
+                        this.progressManager.update('convert', 70, 'Отрисовка результатов...');
+                    }
 
-            // Сохраняем состояние
-            this.state.beadWidth = result.beadWidth;
-            this.state.beadHeight = result.beadHeight;
-            this.state.palette = result.palette;
-            this.state.assignments = result.assignments;
+                    // Сохраняем состояние
+                    this.state.beadWidth = result.beadWidth;
+                    this.state.beadHeight = result.beadHeight;
+                    this.state.palette = result.palette;
+                    this.state.assignments = result.assignments;
 
-            // Обновляем поля ввода, если значения изменились
-            this.elements.beadWidthInput.value = String(result.beadWidth);
-            this.elements.colorCountInput.value = String(result.palette.length);
+                    // Обновляем поля ввода, если значения изменились
+                    this.elements.beadWidthInput.value = String(result.beadWidth);
+                    this.elements.colorCountInput.value = String(result.palette.length);
 
-            // Проверяем ограничение по количеству символов
-            if (result.palette.length > SYMBOLS.length) {
-                this.statusManager.error(
-                    `Максимум цветов ограничен ${SYMBOLS.length} (число символов в наборе).`
-                );
-                return;
-            }
+                    // Проверяем ограничение по количеству символов
+                    if (result.palette.length > SYMBOLS.length) {
+                        if (progressBar) {
+                            this.progressManager.hide('convert');
+                        }
+                        this.elements.convertBtn.classList.remove('loading');
+                        this.elements.convertBtn.disabled = false;
+                        this.statusManager.error(
+                            `Максимум цветов ограничен ${SYMBOLS.length} (число символов в наборе).`
+                        );
+                        return;
+                    }
 
-            // Отрисовываем результаты
-            const showGrid = this.elements.showGridCheckbox.checked;
-            drawColorCanvas(
-                this.elements.colorCanvas,
-                result.beadWidth,
-                result.beadHeight,
-                result.palette,
-                result.assignments,
-                showGrid,
-                cellSize // Передаем cellSize для согласованности размеров
-            );
+                    // Отрисовываем результаты
+                    const showGrid = this.elements.showGridCheckbox.checked;
+                    drawColorCanvas(
+                        this.elements.colorCanvas,
+                        result.beadWidth,
+                        result.beadHeight,
+                        result.palette,
+                        result.assignments,
+                        showGrid,
+                        cellSize // Передаем cellSize для согласованности размеров
+                    );
 
-            drawSymbolCanvas(
-                this.elements.symbolCanvas,
-                result.beadWidth,
-                result.beadHeight,
-                result.palette,
-                result.assignments,
-                cellSize
-            );
+                    drawSymbolCanvas(
+                        this.elements.symbolCanvas,
+                        result.beadWidth,
+                        result.beadHeight,
+                        result.palette,
+                        result.assignments,
+                        cellSize
+                    );
 
-            // Обновляем легенду с поддержкой редактирования цветов
-            this.legendManager.update(result.palette, result.assignments, (colorIndex) => {
-                this.openColorEditModal(colorIndex);
-            });
+                    // Обновляем легенду с поддержкой редактирования цветов
+                    this.legendManager.update(result.palette, result.assignments, (colorIndex) => {
+                        this.openColorEditModal(colorIndex);
+                    });
 
-            // Показываем кнопки печати
-            this.elements.printColorBtn.style.display = "inline-flex";
-            this.elements.printSymbolBtn.style.display = "inline-flex";
-            this.elements.printListBtn.style.display = "inline-flex";
+                    // Показываем кнопки печати
+                    this.elements.printColorBtn.style.display = "inline-flex";
+                    this.elements.printSymbolBtn.style.display = "inline-flex";
+                    this.elements.printListBtn.style.display = "inline-flex";
 
-            this.statusManager.ok(
-                `Готово: ${result.beadWidth}×${result.beadHeight} бусин, ${result.palette.length} цветов.`
-            );
+                    // Скрываем прогресс-бар
+                    if (progressBar) {
+                        this.progressManager.update('convert', 100, 'Готово!');
+                        setTimeout(() => {
+                            this.progressManager.hide('convert');
+                        }, 500);
+                    }
+
+                    // Убираем индикатор загрузки с кнопки
+                    this.elements.convertBtn.classList.remove('loading');
+                    this.elements.convertBtn.disabled = false;
+
+                    this.statusManager.ok(
+                        `Готово: ${result.beadWidth}×${result.beadHeight} бусин, ${result.palette.length} цветов.`
+                    );
+                } catch (error) {
+                    console.error(error);
+                    if (progressBar) {
+                        this.progressManager.hide('convert');
+                    }
+                    this.elements.convertBtn.classList.remove('loading');
+                    this.elements.convertBtn.disabled = false;
+                    this.statusManager.error(`Произошла ошибка при генерации схемы: ${error.message}`);
+                }
+            }, 50);
         } catch (error) {
             console.error(error);
+            this.progressManager.hide('convert');
+            this.elements.convertBtn.classList.remove('loading');
+            this.elements.convertBtn.disabled = false;
             this.statusManager.error(`Произошла ошибка при генерации схемы: ${error.message}`);
         }
     }
@@ -345,14 +416,36 @@ class App {
      * Обрабатывает выгрузку цветного изображения
      */
     handleDownloadColor() {
+        // Показываем краткий индикатор загрузки на кнопке
+        const btn = this.elements.downloadColorBtn;
+        btn.classList.add('loading');
+        btn.disabled = true;
+        
         downloadCanvas(this.elements.colorCanvas, "beads_color.png");
+        
+        // Убираем индикатор через небольшую задержку
+        setTimeout(() => {
+            btn.classList.remove('loading');
+            btn.disabled = false;
+        }, 300);
     }
 
     /**
      * Обрабатывает выгрузку схемы с символами
      */
     handleDownloadSymbol() {
+        // Показываем краткий индикатор загрузки на кнопке
+        const btn = this.elements.downloadSymbolBtn;
+        btn.classList.add('loading');
+        btn.disabled = true;
+        
         downloadCanvas(this.elements.symbolCanvas, "beads_symbols.png");
+        
+        // Убираем индикатор через небольшую задержку
+        setTimeout(() => {
+            btn.classList.remove('loading');
+            btn.disabled = false;
+        }, 300);
     }
 
     /**
@@ -364,15 +457,40 @@ class App {
             return;
         }
 
-        const listCanvas = generateListImage(
-            this.state.palette,
-            this.state.assignments,
-            this.state.beadWidth,
-            this.state.beadHeight
+        // Показываем прогресс-бар
+        const progressBar = this.progressManager.show(
+            'downloadList',
+            'Генерация списка бусин...',
+            this.elements.progressContainer
         );
-        
-        downloadCanvas(listCanvas, "beads_list.png");
-        this.statusManager.ok("Список бусин выгружен.");
+
+        // Генерируем асинхронно
+        setTimeout(() => {
+            try {
+                this.progressManager.update('downloadList', 50, 'Создание изображения...');
+                
+                const listCanvas = generateListImage(
+                    this.state.palette,
+                    this.state.assignments,
+                    this.state.beadWidth,
+                    this.state.beadHeight
+                );
+                
+                this.progressManager.update('downloadList', 90, 'Сохранение файла...');
+                
+                downloadCanvas(listCanvas, "beads_list.png");
+                
+                this.progressManager.update('downloadList', 100, 'Готово!');
+                setTimeout(() => {
+                    this.progressManager.hide('downloadList');
+                }, 500);
+                
+                this.statusManager.ok("Список бусин выгружен.");
+            } catch (error) {
+                this.progressManager.hide('downloadList');
+                this.statusManager.error(`Ошибка при генерации списка: ${error.message}`);
+            }
+        }, 50);
     }
 
     /**
@@ -633,9 +751,7 @@ class App {
                     const totalBeads = this.state.beadWidth * this.state.beadHeight;
                     const isLarge = totalBeads > 10000;
                     
-                    if (isLarge) {
-                        this.elements.printPreview.innerHTML = '<div style="display: flex; align-items: center; justify-content: center; padding: 40px; color: #38bdf8;"><div style="text-align: center;"><div style="font-size: 18px; margin-bottom: 8px;">⏳</div><div>Генерация превью для большого изображения...</div><div style="font-size: 12px; color: #94a3b8; margin-top: 8px;">Это может занять несколько секунд</div></div></div>';
-                    }
+                    // Прогресс будет показан через progressManager ниже
                     
                     // Генерируем страницы
                     if (type === 'symbol') {
@@ -665,32 +781,42 @@ class App {
                     return printPages;
                 };
                 
+                // Показываем прогресс-бар в превью
+                const progressId = 'printPreview';
+                const progressContainer = document.createElement('div');
+                progressContainer.style.padding = '20px';
+                this.elements.printPreview.innerHTML = '';
+                this.elements.printPreview.appendChild(progressContainer);
+                
+                const progressBar = this.progressManager.show(
+                    progressId,
+                    `Генерация ${totalPages} страниц для превью...`,
+                    progressContainer
+                );
+                
                 // Генерируем страницы и обновляем превью
                 generatePagesAsync().then(printPages => {
                     // Сохраняем страницы для скачивания
                     this.state.printPages = printPages;
                     // Показываем кнопку скачивания
                     this.elements.printDownloadBtn.style.display = "inline-flex";
+                    
+                    // Обновляем прогресс
+                    this.progressManager.update(progressId, 90, 'Создание миниатюр...');
+                    
                     // Рендерим превью
                     this.renderPrintPreview(printPages, pagesX, pagesY, totalPages);
+                    
+                    // Скрываем прогресс-бар
+                    setTimeout(() => {
+                        this.progressManager.hide(progressId);
+                    }, 300);
                 }).catch(error => {
                     console.error('Ошибка при генерации превью:', error);
+                    this.progressManager.hide(progressId);
                     this.elements.printPreview.innerHTML = '<div style="color: #ef4444; padding: 20px; text-align: center;">Ошибка при генерации превью. Попробуйте уменьшить количество страниц.</div>';
                 });
                 
-                // Временно показываем заглушку
-                previewHTML = `<div style="display: flex; flex-direction: column; gap: 12px; width: 100%;">
-                    <div style="color: #cbd5f5; font-size: 14px; margin-bottom: 4px;">
-                        Всего страниц: <strong style="color: #38bdf8;">${totalPages}</strong> (${pagesX} × ${pagesY})
-                    </div>
-                    <div style="display: grid; grid-template-columns: repeat(${Math.min(pagesX, 6)}, 1fr); gap: 8px; max-width: 100%; overflow-y: auto; padding-right: 8px;">
-                        <div style="grid-column: 1 / -1; text-align: center; padding: 20px; color: #94a3b8;">
-                            Генерация превью...
-                        </div>
-                    </div>
-                </div>`;
-                
-                this.elements.printPreview.innerHTML = previewHTML;
                 return;
             }
 
@@ -864,60 +990,110 @@ class App {
         const format = this.elements.printFormatPdf.checked ? 'pdf' : 'png';
         const type = this.state.printType;
 
-        try {
-            if (format === 'pdf') {
-                // Экспорт в PDF
-                const { jsPDF } = window.jspdf;
-                const pdf = new jsPDF({
-                    orientation: 'portrait',
-                    unit: 'mm',
-                    format: 'a4'
-                });
+        // Показываем индикатор загрузки на кнопке
+        this.elements.printDownloadBtn.classList.add('loading');
+        this.elements.printDownloadBtn.disabled = true;
 
-                const filename = type === 'symbol' ? 'beads_symbols_print.pdf' : 
-                               type === 'color' ? 'beads_color_print.pdf' : 
-                               'beads_list_print.pdf';
-
-                // Конвертируем каждую страницу canvas в изображение и добавляем в PDF
-                pages.forEach((canvas, index) => {
-                    if (index > 0) {
-                        pdf.addPage();
-                    }
-
-                    // Получаем размеры A4 в мм
-                    const a4Width = 210; // мм
-                    const a4Height = 297; // мм
-
-                    // Конвертируем canvas в изображение
-                    const imgData = canvas.toDataURL('image/png');
-                    
-                    // Добавляем изображение на страницу PDF (масштабируем под A4)
-                    pdf.addImage(imgData, 'PNG', 0, 0, a4Width, a4Height, undefined, 'FAST');
-                });
-
-                // Скачиваем PDF
-                pdf.save(filename);
-                
-                this.statusManager.ok(`PDF файл "${filename}" успешно создан.`);
-            } else {
-                // Экспорт в PNG (отдельные файлы)
-                const filename = type === 'symbol' ? 'beads_symbols_print' : 
-                               type === 'color' ? 'beads_color_print' : 
-                               'beads_list_print';
-
-                // Скачиваем все страницы
-                pages.forEach((canvas, index) => {
-                    setTimeout(() => {
-                        downloadCanvas(canvas, `${filename}_page${index + 1}.png`);
-                    }, index * 200); // Небольшая задержка между скачиваниями
-                });
-
-                this.statusManager.ok(`Скачано ${pages.length} PNG файлов.`);
+        // Показываем прогресс-бар
+        const progressBar = this.progressManager.show(
+            'downloadPrint',
+            format === 'pdf' ? 'Создание PDF файла...' : 'Скачивание PNG файлов...',
+            this.elements.printModal.querySelector('div[style*="background: #020617"]'),
+            () => {
+                // Отмена операции
+                this.progressManager.hide('downloadPrint');
+                this.elements.printDownloadBtn.classList.remove('loading');
+                this.elements.printDownloadBtn.disabled = false;
             }
-        } catch (error) {
-            console.error('Ошибка при скачивании:', error);
-            this.statusManager.error(`Ошибка при скачивании: ${error.message}`);
-        }
+        );
+
+        // Обрабатываем асинхронно для неблокирования UI
+        setTimeout(() => {
+            try {
+                if (format === 'pdf') {
+                    // Экспорт в PDF
+                    const { jsPDF } = window.jspdf;
+                    const pdf = new jsPDF({
+                        orientation: 'portrait',
+                        unit: 'mm',
+                        format: 'a4'
+                    });
+
+                    const filename = type === 'symbol' ? 'beads_symbols_print.pdf' : 
+                                   type === 'color' ? 'beads_color_print.pdf' : 
+                                   'beads_list_print.pdf';
+
+                    // Конвертируем каждую страницу canvas в изображение и добавляем в PDF
+                    pages.forEach((canvas, index) => {
+                        if (index > 0) {
+                            pdf.addPage();
+                        }
+
+                        // Обновляем прогресс
+                        const progress = Math.round(((index + 1) / pages.length) * 90);
+                        this.progressManager.update('downloadPrint', progress, `Обработка страницы ${index + 1} из ${pages.length}...`);
+
+                        // Получаем размеры A4 в мм
+                        const a4Width = 210; // мм
+                        const a4Height = 297; // мм
+
+                        // Конвертируем canvas в изображение
+                        const imgData = canvas.toDataURL('image/png');
+                        
+                        // Добавляем изображение на страницу PDF (масштабируем под A4)
+                        pdf.addImage(imgData, 'PNG', 0, 0, a4Width, a4Height, undefined, 'FAST');
+                    });
+
+                    // Обновляем прогресс
+                    this.progressManager.update('downloadPrint', 95, 'Сохранение PDF файла...');
+
+                    // Скачиваем PDF
+                    pdf.save(filename);
+                    
+                    this.progressManager.update('downloadPrint', 100, 'Готово!');
+                    setTimeout(() => {
+                        this.progressManager.hide('downloadPrint');
+                    }, 500);
+                    
+                    this.statusManager.ok(`PDF файл "${filename}" успешно создан.`);
+                } else {
+                    // Экспорт в PNG (отдельные файлы)
+                    const filename = type === 'symbol' ? 'beads_symbols_print' : 
+                                   type === 'color' ? 'beads_color_print' : 
+                                   'beads_list_print';
+
+                    let downloaded = 0;
+                    // Скачиваем все страницы
+                    pages.forEach((canvas, index) => {
+                        setTimeout(() => {
+                            downloadCanvas(canvas, `${filename}_page${index + 1}.png`);
+                            downloaded++;
+                            
+                            // Обновляем прогресс
+                            const progress = Math.round((downloaded / pages.length) * 100);
+                            this.progressManager.update('downloadPrint', progress, `Скачано ${downloaded} из ${pages.length} файлов...`);
+                            
+                            if (downloaded === pages.length) {
+                                this.progressManager.update('downloadPrint', 100, 'Готово!');
+                                setTimeout(() => {
+                                    this.progressManager.hide('downloadPrint');
+                                }, 500);
+                            }
+                        }, index * 200); // Небольшая задержка между скачиваниями
+                    });
+                    
+                    this.statusManager.ok(`Скачано ${pages.length} PNG файлов.`);
+                }
+            } catch (error) {
+                console.error('Ошибка при скачивании:', error);
+                this.progressManager.hide('downloadPrint');
+                this.statusManager.error(`Ошибка при скачивании: ${error.message}`);
+            } finally {
+                // Убираем индикатор загрузки с кнопки
+                this.elements.printDownloadBtn.classList.remove('loading');
+                this.elements.printDownloadBtn.disabled = false;
+            }
+        }, 50);
     }
 
     /**
