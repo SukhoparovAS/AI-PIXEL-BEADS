@@ -268,9 +268,13 @@ export function generatePrintSymbols(beadWidth, beadHeight, palette, assignments
  * @returns {Array<HTMLCanvasElement>} массив canvas для каждого листа
  */
 export function generatePrintColor(beadWidth, beadHeight, palette, assignments, showGrid, pagesX = 0, pagesY = 0) {
-    const pixelSize = showGrid ? 8 : 1;
-    const originalContentWidth = beadWidth * pixelSize;
-    const originalContentHeight = beadHeight * pixelSize;
+    // Для расчета оптимального количества страниц используем тот же подход, что и для символов
+    // Используем фиксированный размер для расчета разбиения, чтобы разбиение было по количеству бусин
+    // Для цветного изображения используем достаточный размер для правильного разбиения
+    // (аналогично cellSize = 28 для символов, но адаптированный для цветного изображения)
+    const basePixelSizeForCalculation = showGrid ? 10 : 8; // Базовый размер для расчета разбиения
+    const originalContentWidth = beadWidth * basePixelSizeForCalculation;
+    const originalContentHeight = beadHeight * basePixelSizeForCalculation;
     
     // Определяем, нужно ли поворачивать изображение
     const needsRotation = originalContentWidth > originalContentHeight;
@@ -279,6 +283,7 @@ export function generatePrintColor(beadWidth, beadHeight, palette, assignments, 
     const contentWidth = needsRotation ? originalContentHeight : originalContentWidth;
     const contentHeight = needsRotation ? originalContentWidth : originalContentHeight;
 
+    // Вычисляем оптимальное количество страниц на основе количества бусин (как для символов)
     const optimal = calculateOptimalPages(contentWidth, contentHeight, needsRotation);
     if (pagesX === 0) pagesX = optimal.pagesX;
     if (pagesY === 0) pagesY = optimal.pagesY;
@@ -320,11 +325,17 @@ export function generatePrintColor(beadWidth, beadHeight, palette, assignments, 
             const beadsOnPageX = endBeadX - startBeadX;
             const beadsOnPageY = endBeadY - startBeadY;
 
-            const scaleX = availableWidth / (beadsOnPageX * pixelSize);
-            const scaleY = availableHeight / (beadsOnPageY * pixelSize);
+            // Вычисляем оптимальный размер пикселя для печати на основе доступного пространства
+            // Используем тот же подход, что и для символов - масштабируем базовый размер
+            const scaleX = availableWidth / (beadsOnPageX * basePixelSizeForCalculation);
+            const scaleY = availableHeight / (beadsOnPageY * basePixelSizeForCalculation);
             const scale = Math.min(scaleX, scaleY);
 
-            const scaledPixelSize = pixelSize * scale;
+            // Вычисляем финальный размер пикселя (минимум 1px для качества)
+            // Используем базовый размер для расчета, но масштабируем его
+            const scaledPixelSize = Math.max(1, basePixelSizeForCalculation * scale);
+            
+            // Вычисляем точные размеры с учетом масштаба
             const scaledWidth = beadsOnPageX * scaledPixelSize;
             const scaledHeight = beadsOnPageY * scaledPixelSize;
 
@@ -345,10 +356,7 @@ export function generatePrintColor(beadWidth, beadHeight, palette, assignments, 
                 const offsetX = centerY - scaledWidth / 2;
                 const offsetY = centerX - scaledHeight / 2;
 
-                // Создаем ImageData для пикселей
-                const imgData = ctx.createImageData(scaledWidth, scaledHeight);
-                const data = imgData.data;
-
+                // Используем fillRect для точной отрисовки без искажений
                 for (let by = startBeadY; by < endBeadY; by++) {
                     for (let bx = startBeadX; bx < endBeadX; bx++) {
                         const i = by * beadWidth + bx;
@@ -358,37 +366,28 @@ export function generatePrintColor(beadWidth, beadHeight, palette, assignments, 
                         const localX = bx - startBeadX;
                         const localY = by - startBeadY;
 
-                        for (let sy = 0; sy < scaledPixelSize; sy++) {
-                            for (let sx = 0; sx < scaledPixelSize; sx++) {
-                                const px = localX * scaledPixelSize + sx;
-                                const py = localY * scaledPixelSize + sy;
-                                const idx = (py * scaledWidth + px) * 4;
+                        // Используем точные координаты без округления для избежания накопления ошибок
+                        const px = offsetX + localX * scaledPixelSize;
+                        const py = offsetY + localY * scaledPixelSize;
 
-                                if (showGrid && (sx === 0 || sy === 0 || sx === scaledPixelSize - 1 || sy === scaledPixelSize - 1)) {
-                                    data[idx] = 80;
-                                    data[idx + 1] = 80;
-                                    data[idx + 2] = 80;
-                                } else {
-                                    data[idx] = c.r;
-                                    data[idx + 1] = c.g;
-                                    data[idx + 2] = c.b;
-                                }
-                                data[idx + 3] = 255;
-                            }
+                        // Рисуем бусину
+                        ctx.fillStyle = `rgb(${c.r}, ${c.g}, ${c.b})`;
+                        ctx.fillRect(px, py, scaledPixelSize, scaledPixelSize);
+
+                        // Рисуем сетку если нужно
+                        if (showGrid) {
+                            ctx.strokeStyle = "rgb(80, 80, 80)";
+                            ctx.lineWidth = 1;
+                            ctx.strokeRect(px, py, scaledPixelSize, scaledPixelSize);
                         }
                     }
                 }
-
-                ctx.putImageData(imgData, offsetX, offsetY);
             } else {
                 // Без поворота - обычная отрисовка
                 const offsetX = A4_MARGIN + (availableWidth - scaledWidth) / 2;
                 const offsetY = A4_MARGIN + (availableHeight - scaledHeight) / 2;
 
-                // Создаем ImageData для пикселей
-                const imgData = ctx.createImageData(scaledWidth, scaledHeight);
-                const data = imgData.data;
-
+                // Используем fillRect для точной отрисовки без искажений
                 for (let by = startBeadY; by < endBeadY; by++) {
                     for (let bx = startBeadX; bx < endBeadX; bx++) {
                         const i = by * beadWidth + bx;
@@ -398,28 +397,22 @@ export function generatePrintColor(beadWidth, beadHeight, palette, assignments, 
                         const localX = bx - startBeadX;
                         const localY = by - startBeadY;
 
-                        for (let sy = 0; sy < scaledPixelSize; sy++) {
-                            for (let sx = 0; sx < scaledPixelSize; sx++) {
-                                const px = localX * scaledPixelSize + sx;
-                                const py = localY * scaledPixelSize + sy;
-                                const idx = (py * scaledWidth + px) * 4;
+                        // Используем точные координаты без округления для избежания накопления ошибок
+                        const px = offsetX + localX * scaledPixelSize;
+                        const py = offsetY + localY * scaledPixelSize;
 
-                                if (showGrid && (sx === 0 || sy === 0 || sx === scaledPixelSize - 1 || sy === scaledPixelSize - 1)) {
-                                    data[idx] = 80;
-                                    data[idx + 1] = 80;
-                                    data[idx + 2] = 80;
-                                } else {
-                                    data[idx] = c.r;
-                                    data[idx + 1] = c.g;
-                                    data[idx + 2] = c.b;
-                                }
-                                data[idx + 3] = 255;
-                            }
+                        // Рисуем бусину
+                        ctx.fillStyle = `rgb(${c.r}, ${c.g}, ${c.b})`;
+                        ctx.fillRect(px, py, scaledPixelSize, scaledPixelSize);
+
+                        // Рисуем сетку если нужно
+                        if (showGrid) {
+                            ctx.strokeStyle = "rgb(80, 80, 80)";
+                            ctx.lineWidth = 1;
+                            ctx.strokeRect(px, py, scaledPixelSize, scaledPixelSize);
                         }
                     }
                 }
-
-                ctx.putImageData(imgData, offsetX, offsetY);
             }
 
             // Восстанавливаем состояние контекста

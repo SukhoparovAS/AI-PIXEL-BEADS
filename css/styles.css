@@ -123,10 +123,10 @@ h2 {
     transition: transform var(--transition-base), box-shadow var(--transition-base);
 }
 
-.card:hover {
+/* .card:hover {
     transform: translateY(-2px);
     box-shadow: var(--shadow-xl), var(--shadow-glow);
-}
+} */
 
 /* Контролы */
 .controls {

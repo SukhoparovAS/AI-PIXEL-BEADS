@@ -406,11 +406,17 @@ class App {
             this.elements.autoPagesY.textContent = String(optimal.pagesY);
         }
 
-        // Показываем превью
+        // Показываем превью (асинхронно для избежания зависания)
         this.elements.printPreviewContainer.style.display = 'block';
-        this.updatePrintPreview();
-
+        this.elements.printPreview.innerHTML = '<div style="display: flex; align-items: center; justify-content: center; padding: 40px; color: #38bdf8;"><div style="text-align: center;"><div style="font-size: 18px; margin-bottom: 8px;">⏳</div><div>Генерация превью...</div></div></div>';
+        
+        // Открываем модальное окно сразу
         this.elements.printModal.style.display = "flex";
+        
+        // Генерируем превью асинхронно
+        setTimeout(() => {
+            this.updatePrintPreview();
+        }, 50);
     }
 
     /**
@@ -585,93 +591,69 @@ class App {
 
                 totalPages = pagesX * pagesY;
 
-                // Генерируем реальные страницы печати для превью
-                let printPages = [];
-                if (type === 'symbol') {
-                    const result = generatePrintSymbols(
-                        this.state.beadWidth,
-                        this.state.beadHeight,
-                        this.state.palette,
-                        this.state.assignments,
-                        cellSize,
-                        pagesX,
-                        pagesY
-                    );
-                    printPages = result.pages;
-                } else {
-                    const result = generatePrintColor(
-                        this.state.beadWidth,
-                        this.state.beadHeight,
-                        this.state.palette,
-                        this.state.assignments,
-                        showGrid,
-                        pagesX,
-                        pagesY
-                    );
-                    printPages = result.pages;
-                }
+                // Генерируем реальные страницы печати для превью асинхронно
+                // Для больших изображений генерируем постепенно
+                const generatePagesAsync = async () => {
+                    let printPages = [];
+                    
+                    // Показываем прогресс
+                    const totalBeads = this.state.beadWidth * this.state.beadHeight;
+                    const isLarge = totalBeads > 10000;
+                    
+                    if (isLarge) {
+                        this.elements.printPreview.innerHTML = '<div style="display: flex; align-items: center; justify-content: center; padding: 40px; color: #38bdf8;"><div style="text-align: center;"><div style="font-size: 18px; margin-bottom: 8px;">⏳</div><div>Генерация превью для большого изображения...</div><div style="font-size: 12px; color: #94a3b8; margin-top: 8px;">Это может занять несколько секунд</div></div></div>';
+                    }
+                    
+                    // Генерируем страницы
+                    if (type === 'symbol') {
+                        const result = generatePrintSymbols(
+                            this.state.beadWidth,
+                            this.state.beadHeight,
+                            this.state.palette,
+                            this.state.assignments,
+                            cellSize,
+                            pagesX,
+                            pagesY
+                        );
+                        printPages = result.pages;
+                    } else {
+                        const result = generatePrintColor(
+                            this.state.beadWidth,
+                            this.state.beadHeight,
+                            this.state.palette,
+                            this.state.assignments,
+                            showGrid,
+                            pagesX,
+                            pagesY
+                        );
+                        printPages = result.pages;
+                    }
+                    
+                    return printPages;
+                };
                 
+                // Генерируем страницы и обновляем превью
+                generatePagesAsync().then(printPages => {
+                    this.renderPrintPreview(printPages, pagesX, pagesY, totalPages);
+                }).catch(error => {
+                    console.error('Ошибка при генерации превью:', error);
+                    this.elements.printPreview.innerHTML = '<div style="color: #ef4444; padding: 20px; text-align: center;">Ошибка при генерации превью. Попробуйте уменьшить количество страниц.</div>';
+                });
+                
+                // Временно показываем заглушку
                 previewHTML = `<div style="display: flex; flex-direction: column; gap: 12px; width: 100%;">
                     <div style="color: #cbd5f5; font-size: 14px; margin-bottom: 4px;">
                         Всего страниц: <strong style="color: #38bdf8;">${totalPages}</strong> (${pagesX} × ${pagesY})
                     </div>
-                    <div style="display: grid; grid-template-columns: repeat(${Math.min(pagesX, 6)}, 1fr); gap: 8px; max-width: 100%; overflow-y: auto; padding-right: 8px;">`;
-
-                let pageNum = 1;
-                for (let y = 0; y < pagesY; y++) {
-                    for (let x = 0; x < pagesX; x++) {
-                        // Размер миниатюры зависит от количества страниц
-                        const baseSize = totalPages > 20 ? 80 : 120;
-                        const thumbnailWidth = baseSize;
-                        const thumbnailHeight = Math.round(baseSize * 0.707); // A4 соотношение
-                        
-                        // Получаем индекс страницы (страницы генерируются в том же порядке)
-                        const pageIndex = y * pagesX + x;
-                        const printPageCanvas = printPages[pageIndex];
-                        
-                        // Создаем миниатюру из реальной страницы печати
-                        const thumbnailData = printPageCanvas ? 
-                            this.createPageThumbnailFromPrintPage(printPageCanvas, thumbnailWidth, thumbnailHeight) : 
-                            null;
-                        
-                        previewHTML += `<div style="
-                            aspect-ratio: 0.707;
-                            background: linear-gradient(135deg, #1e293b, #334155);
-                            border: 2px solid #475569;
-                            border-radius: 8px;
-                            position: relative;
-                            overflow: hidden;
-                            min-width: 0;
-                        ">
-                            ${thumbnailData ? `<img src="${thumbnailData}" style="width: 100%; height: 100%; object-fit: fill; display: block;" alt="Страница ${pageNum}">` : '<div style="display: flex; align-items: center; justify-content: center; width: 100%; height: 100%; color: #38bdf8; font-weight: 600;">Загрузка...</div>'}
-                            <div style="
-                                position: absolute;
-                                top: 4px;
-                                left: 4px;
-                                background: rgba(15, 23, 42, 0.8);
-                                color: #38bdf8;
-                                font-weight: 600;
-                                font-size: ${totalPages > 20 ? '10px' : '12px'};
-                                padding: 2px 6px;
-                                border-radius: 4px;
-                            ">${pageNum}</div>
-                            <div style="
-                                position: absolute;
-                                bottom: 4px;
-                                right: 6px;
-                                background: rgba(15, 23, 42, 0.8);
-                                font-size: 10px;
-                                color: #94a3b8;
-                                font-weight: normal;
-                                padding: 2px 6px;
-                                border-radius: 4px;
-                            ">${x + 1},${y + 1}</div>
-                        </div>`;
-                        pageNum++;
-                    }
-                }
-
-                previewHTML += `</div></div>`;
+                    <div style="display: grid; grid-template-columns: repeat(${Math.min(pagesX, 6)}, 1fr); gap: 8px; max-width: 100%; overflow-y: auto; padding-right: 8px;">
+                        <div style="grid-column: 1 / -1; text-align: center; padding: 20px; color: #94a3b8;">
+                            Генерация превью...
+                        </div>
+                    </div>
+                </div>`;
+                
+                this.elements.printPreview.innerHTML = previewHTML;
+                return;
             }
 
             this.elements.printPreview.innerHTML = previewHTML;
@@ -679,6 +661,78 @@ class App {
             console.error('Ошибка при генерации превью:', error);
             this.elements.printPreview.innerHTML = '<div style="color: #ef4444;">Ошибка при генерации превью</div>';
         }
+    }
+
+    /**
+     * Рендерит превью страниц печати
+     * @param {Array<HTMLCanvasElement>} printPages - массив canvas страниц
+     * @param {number} pagesX - количество страниц по горизонтали
+     * @param {number} pagesY - количество страниц по вертикали
+     * @param {number} totalPages - общее количество страниц
+     */
+    renderPrintPreview(printPages, pagesX, pagesY, totalPages) {
+        let previewHTML = `<div style="display: flex; flex-direction: column; gap: 12px; width: 100%;">
+            <div style="color: #cbd5f5; font-size: 14px; margin-bottom: 4px;">
+                Всего страниц: <strong style="color: #38bdf8;">${totalPages}</strong> (${pagesX} × ${pagesY})
+            </div>
+            <div style="display: grid; grid-template-columns: repeat(${Math.min(pagesX, 6)}, 1fr); gap: 8px; max-width: 100%; overflow-y: auto; padding-right: 8px;">`;
+
+        let pageNum = 1;
+        for (let y = 0; y < pagesY; y++) {
+            for (let x = 0; x < pagesX; x++) {
+                // Размер миниатюры зависит от количества страниц
+                const baseSize = totalPages > 20 ? 80 : 120;
+                const thumbnailWidth = baseSize;
+                const thumbnailHeight = Math.round(baseSize * 0.707); // A4 соотношение
+                
+                // Получаем индекс страницы (страницы генерируются в том же порядке)
+                const pageIndex = y * pagesX + x;
+                const printPageCanvas = printPages[pageIndex];
+                
+                // Создаем миниатюру из реальной страницы печати
+                const thumbnailData = printPageCanvas ? 
+                    this.createPageThumbnailFromPrintPage(printPageCanvas, thumbnailWidth, thumbnailHeight) : 
+                    null;
+                
+                previewHTML += `<div style="
+                    aspect-ratio: 0.707;
+                    background: linear-gradient(135deg, #1e293b, #334155);
+                    border: 2px solid #475569;
+                    border-radius: 8px;
+                    position: relative;
+                    overflow: hidden;
+                    min-width: 0;
+                ">
+                    ${thumbnailData ? `<img src="${thumbnailData}" style="width: 100%; height: 100%; object-fit: fill; display: block;" alt="Страница ${pageNum}">` : '<div style="display: flex; align-items: center; justify-content: center; width: 100%; height: 100%; color: #38bdf8; font-weight: 600;">Загрузка...</div>'}
+                    <div style="
+                        position: absolute;
+                        top: 4px;
+                        left: 4px;
+                        background: rgba(15, 23, 42, 0.8);
+                        color: #38bdf8;
+                        font-weight: 600;
+                        font-size: ${totalPages > 20 ? '10px' : '12px'};
+                        padding: 2px 6px;
+                        border-radius: 4px;
+                    ">${pageNum}</div>
+                    <div style="
+                        position: absolute;
+                        bottom: 4px;
+                        right: 6px;
+                        background: rgba(15, 23, 42, 0.8);
+                        font-size: 10px;
+                        color: #94a3b8;
+                        font-weight: normal;
+                        padding: 2px 6px;
+                        border-radius: 4px;
+                    ">${x + 1},${y + 1}</div>
+                </div>`;
+                pageNum++;
+            }
+        }
+
+        previewHTML += `</div></div>`;
+        this.elements.printPreview.innerHTML = previewHTML;
     }
 
     /**
