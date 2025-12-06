@@ -2,7 +2,10 @@
 <html lang="ru">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, user-scalable=yes">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <meta name="description" content="Конвертер изображений в схемы для вышивки бусинами. Создавайте красивые схемы с автоматическим подбором цветов.">
     <title>Конвертер изображений для вышивки бусинами</title>
     <link rel="stylesheet" href="css/styles.css">
@@ -20,7 +23,15 @@
             </p>
         </header>
 
-        <div class="controls">
+        <div class="settings-toggle-container">
+            <button class="btn-secondary btn" id="settingsToggleBtn" aria-label="Показать/скрыть настройки" aria-expanded="false">
+                <span>⚙️</span>
+                <span>Настройки</span>
+                <span class="settings-toggle-icon">▶</span>
+            </button>
+        </div>
+
+        <div class="controls" id="controlsContainer">
             <div class="control-group">
                 <label for="imageInput">
                     <span>📷</span>
@@ -73,16 +84,19 @@
         <div class="top-row">
             <button class="btn" id="convertBtn" aria-label="Сгенерировать схему">
                 <span>⚡</span>
-                <span>Сгенерировать схему</span>
+                <span class="btn-text-full">Сгенерировать схему</span>
+                <span class="btn-text-short">Сгенерировать</span>
             </button>
-            <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+            <div class="top-row-buttons" style="display: flex; gap: 8px; flex-wrap: wrap;">
                 <button class="btn-secondary btn" id="saveProjectBtn" aria-label="Сохранить проект" style="display: none;">
                     <span>💾</span>
-                    <span>Сохранить проект</span>
+                    <span class="btn-text-full">Сохранить проект</span>
+                    <span class="btn-text-short">Сохранить</span>
                 </button>
                 <button class="btn-secondary btn" id="loadProjectBtn" aria-label="Загрузить проект">
                     <span>📂</span>
-                    <span>Загрузить проект</span>
+                    <span class="btn-text-full">Загрузить проект</span>
+                    <span class="btn-text-short">Загрузить</span>
                 </button>
             </div>
             <div id="status" class="status" role="status" aria-live="polite">
@@ -204,12 +218,12 @@
         </div>
         <div class="control-group" style="margin-bottom: 20px;">
             <label style="display: block; margin-bottom: 8px; color: #cbd5f5;">Формат экспорта:</label>
-            <div style="display: flex; gap: 16px;">
-                <label style="display: flex; align-items: center; gap: 8px; cursor: pointer;">
+            <div style="display: flex; flex-direction: column; gap: 12px;">
+                <label for="printFormatPng" style="display: flex; align-items: center; gap: 8px; cursor: pointer; padding: 8px; border-radius: 8px; transition: background 0.2s;">
                     <input type="radio" name="printFormat" value="png" id="printFormatPng" checked style="margin: 0;">
                     <span>📷 PNG (отдельные файлы)</span>
                 </label>
-                <label style="display: flex; align-items: center; gap: 8px; cursor: pointer;">
+                <label for="printFormatPdf" style="display: flex; align-items: center; gap: 8px; cursor: pointer; padding: 8px; border-radius: 8px; transition: background 0.2s;">
                     <input type="radio" name="printFormat" value="pdf" id="printFormatPdf" style="margin: 0;">
                     <span>📄 PDF (один файл)</span>
                 </label>

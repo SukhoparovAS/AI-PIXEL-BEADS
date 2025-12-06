@@ -84,7 +84,9 @@ class App {
             projectSaveAsNewBtn: document.getElementById("projectSaveAsNewBtn"),
             projectSaveWarning: document.getElementById("projectSaveWarning"),
             currentProjectName: document.getElementById("currentProjectName"),
-            projectSaveBtnText: document.getElementById("projectSaveBtnText")
+            projectSaveBtnText: document.getElementById("projectSaveBtnText"),
+            settingsToggleBtn: document.getElementById("settingsToggleBtn"),
+            controlsContainer: document.getElementById("controlsContainer")
         };
     }
 
@@ -168,18 +170,62 @@ class App {
         this.elements.printRowsPerPage.addEventListener("input", () => this.updatePrintPreview());
 
         // Обработчики кликов на canvas для полноэкранного просмотра
-        this.elements.colorCanvas.addEventListener("click", () => {
-            if (this.elements.colorCanvas.width > 0 && this.elements.colorCanvas.height > 0) {
-                this.imageViewer.open(this.elements.colorCanvas);
+        // Используем touchstart/touchend для тач-экранов, чтобы избежать конфликтов
+        let touchStartTime = 0;
+        let touchStartPos = { x: 0, y: 0 };
+        
+        const handleCanvasClick = (canvas, event) => {
+            // Предотвращаем всплытие события, чтобы не закрывалось превью
+            if (event) {
+                event.stopPropagation();
             }
-        });
-
-        this.elements.symbolCanvas.addEventListener("click", () => {
-            if (this.elements.symbolCanvas.width > 0 && this.elements.symbolCanvas.height > 0) {
-                this.imageViewer.open(this.elements.symbolCanvas);
+            if (canvas.width > 0 && canvas.height > 0) {
+                this.imageViewer.open(canvas);
             }
+        };
+        
+        const handleCanvasTouchStart = (canvas, e) => {
+            touchStartTime = Date.now();
+            if (e.touches.length === 1) {
+                touchStartPos.x = e.touches[0].clientX;
+                touchStartPos.y = e.touches[0].clientY;
+            }
+        };
+        
+        const handleCanvasTouchEnd = (canvas, e) => {
+            // Проверяем, что это был простой тап (не перетаскивание)
+            const touchEnd = e.changedTouches[0];
+            const touchDuration = Date.now() - touchStartTime;
+            const touchDistance = Math.hypot(
+                touchEnd.clientX - touchStartPos.x,
+                touchEnd.clientY - touchStartPos.y
+            );
+            
+            // Если тап был быстрым (< 300ms) и без движения (< 10px), открываем viewer
+            if (touchDuration < 300 && touchDistance < 10) {
+                e.preventDefault();
+                e.stopPropagation();
+                handleCanvasClick(canvas, e);
+            }
+        };
+        
+        this.elements.colorCanvas.addEventListener("click", (e) => {
+            e.stopPropagation();
+            handleCanvasClick(this.elements.colorCanvas, e);
         });
+        this.elements.colorCanvas.addEventListener("touchstart", (e) => handleCanvasTouchStart(this.elements.colorCanvas, e), { passive: true });
+        this.elements.colorCanvas.addEventListener("touchend", (e) => handleCanvasTouchEnd(this.elements.colorCanvas, e), { passive: false });
 
+        this.elements.symbolCanvas.addEventListener("click", (e) => {
+            e.stopPropagation();
+            handleCanvasClick(this.elements.symbolCanvas, e);
+        });
+        this.elements.symbolCanvas.addEventListener("touchstart", (e) => handleCanvasTouchStart(this.elements.symbolCanvas, e), { passive: true });
+        this.elements.symbolCanvas.addEventListener("touchend", (e) => handleCanvasTouchEnd(this.elements.symbolCanvas, e), { passive: false });
+
+        // Обработчик для переключения настроек
+        this.elements.settingsToggleBtn.addEventListener("click", () => this.toggleSettings());
+        
         // Обработчики для работы с проектами
         this.elements.saveProjectBtn.addEventListener("click", () => this.handleSaveProject());
         this.elements.loadProjectBtn.addEventListener("click", () => this.handleLoadProject());
@@ -222,6 +268,25 @@ class App {
         // Блокируем поле ввода количества цветов, если автоопределение включено
         if (this.elements.autoColorCountCheckbox.checked) {
             this.elements.colorCountInput.disabled = true;
+        }
+    }
+
+    /**
+     * Переключает отображение настроек (только на мобильных)
+     */
+    toggleSettings() {
+        const container = this.elements.controlsContainer;
+        const isExpanded = container.classList.contains("show");
+        const icon = this.elements.settingsToggleBtn.querySelector(".settings-toggle-icon");
+        
+        if (isExpanded) {
+            container.classList.remove("show");
+            this.elements.settingsToggleBtn.setAttribute("aria-expanded", "false");
+            if (icon) icon.textContent = "▶";
+        } else {
+            container.classList.add("show");
+            this.elements.settingsToggleBtn.setAttribute("aria-expanded", "true");
+            if (icon) icon.textContent = "▼";
         }
     }
 
