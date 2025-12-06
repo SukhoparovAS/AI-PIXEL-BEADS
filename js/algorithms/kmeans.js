@@ -112,3 +112,4 @@ export function kMeans(pixels, k, maxIterations = 12) {
     };
 }
 
+

@@ -56,3 +56,4 @@ export function downloadCanvas(canvas, filename) {
     document.body.removeChild(link);
 }
 
+

@@ -442,7 +442,7 @@ input[type="checkbox"]:checked {
     box-shadow: 0 0 0 2px var(--accent-primary);
 }
 
-/* Кнопки */
+/* Кнопки - единый стиль для всех */
 .btn {
     border: none;
     border-radius: var(--radius-full);
@@ -460,6 +460,11 @@ input[type="checkbox"]:checked {
     position: relative;
     overflow: hidden;
     box-shadow: var(--shadow-md);
+    min-height: 44px !important; /* Единая минимальная высота для ВСЕХ кнопок */
+    height: auto;
+    box-sizing: border-box;
+    white-space: nowrap;
+    line-height: 1;
 }
 
 /* Управление текстом кнопок - на ПК показываем полный, на мобильных короткий */
@@ -469,6 +474,16 @@ input[type="checkbox"]:checked {
 
 .btn .btn-text-short {
     display: none;
+}
+
+/* Кнопки на всю ширину */
+.btn-full-width {
+    width: 100%;
+}
+
+/* Обратная совместимость */
+.control-group-btn {
+    width: 100%;
 }
 
 .btn::before {
@@ -519,6 +534,7 @@ input[type="checkbox"]:checked {
     border: 1px solid var(--border-secondary);
     color: var(--text-primary);
     box-shadow: none;
+    min-height: 44px !important; /* Единая высота */
 }
 
 .btn-secondary:hover:not(:disabled) {
@@ -1037,7 +1053,7 @@ canvas:hover {
         flex: 0 1 auto;
         padding: var(--spacing-xs) var(--spacing-sm);
         font-size: 11px;
-        min-height: 36px;
+        min-height: 44px; /* Единая высота */
         white-space: nowrap;
     }
     
@@ -1047,10 +1063,30 @@ canvas:hover {
     
     .btn {
         width: 100%;
-        min-height: 44px; /* Минимальный размер для touch */
+        min-height: 44px; /* Единая минимальная высота для touch */
         padding: var(--spacing-md) var(--spacing-lg);
         font-size: 15px;
         -webkit-tap-highlight-color: rgba(56, 189, 248, 0.2);
+    }
+    
+    /* Компактные кнопки внутри control-group на мобильных */
+    .control-group-btn,
+    .btn-full-width {
+        padding: var(--spacing-sm) var(--spacing-md);
+        font-size: 13px;
+        min-height: 44px !important; /* Единая высота */
+    }
+    
+    .control-group-btn span:first-child,
+    .btn-full-width span:first-child {
+        font-size: 14px;
+    }
+    
+    /* Глобальное правило: ВСЕ кнопки должны иметь одинаковую высоту */
+    button.btn,
+    .btn,
+    .btn-secondary {
+        min-height: 44px !important;
     }
     
     /* Убираем все hover-эффекты на мобильных */
@@ -1121,7 +1157,7 @@ canvas:hover {
         min-width: 0;
         padding: var(--spacing-sm) var(--spacing-md);
         font-size: 13px;
-        min-height: 40px;
+        min-height: 44px; /* Единая высота */
     }
     
     .canvas-wrapper-header > div:last-child .btn span:first-child {
@@ -1137,7 +1173,7 @@ canvas:hover {
     #printListBtn {
         padding: var(--spacing-xs) var(--spacing-sm);
         font-size: 12px;
-        min-height: 36px;
+        min-height: 44px; /* Единая высота */
         width: auto !important;
         flex: 0 1 auto !important;
     }
@@ -1431,7 +1467,7 @@ canvas:hover {
     .btn {
         padding: var(--spacing-md);
         font-size: 14px;
-        min-height: 48px; /* Увеличенный размер для удобства нажатия */
+        min-height: 44px; /* Единая высота */
     }
     
     .btn span:first-child {
@@ -1768,3 +1804,4 @@ canvas:hover {
 #useAiImageBtn {
     white-space: nowrap;
 }
+

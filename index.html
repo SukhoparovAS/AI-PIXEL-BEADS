@@ -39,9 +39,10 @@
                 </label>
                 <input type="file" id="imageInput" accept="image/*" aria-label="Выберите изображение">
                 <div class="hint">Поддерживаются форматы: JPG, PNG, WEBP, GIF</div>
-                <button class="btn-secondary btn" id="editImageBtn" style="margin-top: var(--spacing-sm); width: 100%; display: none;" aria-label="Редактировать изображение">
+                <button class="btn-secondary btn btn-full-width" id="editImageBtn" style="margin-top: var(--spacing-sm); display: none;" aria-label="Редактировать изображение">
                     <span>✂️</span>
-                    <span>Редактировать изображение</span>
+                    <span class="btn-text-full">Редактировать изображение</span>
+                    <span class="btn-text-short">Редактировать</span>
                 </button>
             </div>
 
@@ -115,9 +116,10 @@
                 <div class="hint" id="aiCostHint" style="margin-top: var(--spacing-xs); color: var(--accent-primary); font-weight: 600;">
                     💰 Стоимость: ~$0.04
                 </div>
-                <button class="btn-secondary btn" id="generateAiImageBtn" style="margin-top: var(--spacing-sm); width: 100%;" aria-label="Сгенерировать изображение через AI">
+                <button class="btn-secondary btn btn-full-width" id="generateAiImageBtn" style="margin-top: var(--spacing-sm);" aria-label="Сгенерировать изображение через AI">
                     <span>✨</span>
-                    <span>Сгенерировать с ИИ</span>
+                    <span class="btn-text-full">Сгенерировать с ИИ</span>
+                    <span class="btn-text-short">Сгенерировать</span>
                 </button>
             </div>
         </div>

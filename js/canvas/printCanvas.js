@@ -571,3 +571,4 @@ export function generatePrintList(palette, assignments, beadWidth, beadHeight, r
     return { pages, rowsPerPage: optimalRowsPerPage, totalPages };
 }
 
+

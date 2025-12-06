@@ -18,3 +18,4 @@ export const MAX_COLOR_COUNT = 60;
 export const KMEANS_MAX_ITERATIONS = 12;
 export const GRID_SCALE = 8;
 
+

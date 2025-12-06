@@ -142,3 +142,4 @@ class LegendManager {
 
 export default LegendManager;
 
+
