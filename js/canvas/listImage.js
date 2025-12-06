@@ -48,8 +48,11 @@ export function generateListImage(palette, assignments, beadWidth, beadHeight) {
     const infoText = `Размер схемы: ${beadWidth}×${beadHeight} бусин | Итого: ${assignments.length} бусин`;
     const infoWidth = ctx.measureText(infoText).width;
 
+    // Подсчитываем количество используемых цветов
+    const usedColorsCount = counts.filter(count => count > 0).length;
+    
     const contentWidth = Math.max(titleWidth, infoWidth, tableWidth);
-    const totalHeight = headerHeight + (palette.length * rowHeight) + padding * 2;
+    const totalHeight = headerHeight + (usedColorsCount * rowHeight) + padding * 2;
 
     canvas.width = contentWidth + padding * 2;
     canvas.height = totalHeight;
@@ -86,16 +89,23 @@ export function generateListImage(palette, assignments, beadWidth, beadHeight) {
     ctx.fillText("RGB", padding + 400, startY - 25);
     ctx.fillText("Количество", padding + 600, startY - 25);
 
-    // Строки таблицы
+    // Строки таблицы (только цвета с количеством > 0)
+    let displayIndex = 0;
     palette.forEach((c, index) => {
-        const y = startY + index * rowHeight;
+        const count = counts[index] || 0;
+        
+        // Пропускаем цвета с нулевым количеством
+        if (count === 0) {
+            return;
+        }
+
+        const y = startY + displayIndex * rowHeight;
         const hex = rgbToHex(c.r, c.g, c.b);
         const symbol = SYMBOLS[index] || "?";
-        const count = counts[index] || 0;
         const rgb = `rgb(${c.r}, ${c.g}, ${c.b})`;
 
         // Чередующийся фон строк
-        if (index % 2 === 0) {
+        if (displayIndex % 2 === 0) {
             ctx.fillStyle = "#f8fafc";
             ctx.fillRect(padding, y, tableWidth, rowHeight);
         }
@@ -104,7 +114,7 @@ export function generateListImage(palette, assignments, beadWidth, beadHeight) {
         ctx.fillStyle = "#0f172a";
         ctx.font = "14px system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif";
         ctx.textBaseline = "middle";
-        ctx.fillText(String(index + 1), padding + 15, y + rowHeight / 2);
+        ctx.fillText(String(displayIndex + 1), padding + 15, y + rowHeight / 2);
 
         // Символ
         ctx.font = "bold 18px monospace";
@@ -128,6 +138,8 @@ export function generateListImage(palette, assignments, beadWidth, beadHeight) {
         // Количество
         ctx.font = "bold 14px system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif";
         ctx.fillText(String(count), padding + 600, y + rowHeight / 2);
+        
+        displayIndex++;
     });
 
     return canvas;

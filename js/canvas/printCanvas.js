@@ -458,7 +458,15 @@ export function generatePrintList(palette, assignments, beadWidth, beadHeight, r
         counts[clusterIndex] = (counts[clusterIndex] || 0) + 1;
     });
 
-    const totalRows = palette.length;
+    // Фильтруем только используемые цвета (с количеством > 0)
+    const usedColors = [];
+    palette.forEach((c, index) => {
+        if (counts[index] > 0) {
+            usedColors.push({ color: c, originalIndex: index, count: counts[index] });
+        }
+    });
+
+    const totalRows = usedColors.length;
     const rowHeight = 50;
     const headerHeight = 100;
     const padding = 40;
@@ -514,12 +522,13 @@ export function generatePrintList(palette, assignments, beadWidth, beadHeight, r
         ctx.fillText("RGB", A4_MARGIN + 450, startY - 25);
         ctx.fillText("Количество", A4_MARGIN + 700, startY - 25);
 
-        // Строки таблицы
+        // Строки таблицы (только используемые цвета)
         for (let i = startRow; i < endRow; i++) {
-            const c = palette[i];
+            const item = usedColors[i];
+            const c = item.color;
             const hex = rgbToHex(c.r, c.g, c.b);
-            const symbol = SYMBOLS[i] || "?";
-            const count = counts[i] || 0;
+            const symbol = SYMBOLS[item.originalIndex] || "?";
+            const count = item.count;
             const rgb = `rgb(${c.r}, ${c.g}, ${c.b})`;
 
             const y = startY + (i - startRow) * rowHeight;

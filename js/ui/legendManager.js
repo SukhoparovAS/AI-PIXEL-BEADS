@@ -37,13 +37,22 @@ class LegendManager {
 
         const counts = this.countBeads(assignments, palette.length);
 
+        // Фильтруем цвета с количеством > 0 и переиндексируем
+        let displayIndex = 1;
         palette.forEach((c, index) => {
+            const count = counts[index] || 0;
+            
+            // Пропускаем цвета с нулевым количеством
+            if (count === 0) {
+                return;
+            }
+
             const hex = rgbToHex(c.r, c.g, c.b);
             const symbol = SYMBOLS[index] || "?";
-            const count = counts[index] || 0;
 
-            const row = this.createLegendRow(index, symbol, hex, c, count);
+            const row = this.createLegendRow(displayIndex - 1, symbol, hex, c, count, index);
             this.legendBody.appendChild(row);
+            displayIndex++;
         });
 
         // Показываем кнопку выгрузки, если есть данные
@@ -56,19 +65,20 @@ class LegendManager {
 
     /**
      * Создает строку таблицы легенды
-     * @param {number} index - индекс цвета
+     * @param {number} displayIndex - индекс для отображения (начиная с 0)
      * @param {string} symbol - символ
      * @param {string} hex - HEX код цвета
      * @param {Object} color - объект цвета {r, g, b}
      * @param {number} count - количество бусин
+     * @param {number} originalIndex - оригинальный индекс в палитре (для совместимости)
      * @returns {HTMLTableRowElement}
      */
-    createLegendRow(index, symbol, hex, color, count) {
+    createLegendRow(displayIndex, symbol, hex, color, count, originalIndex) {
         const row = document.createElement("tr");
 
         // №
         const cellIndex = document.createElement("td");
-        cellIndex.textContent = String(index + 1);
+        cellIndex.textContent = String(displayIndex + 1);
         row.appendChild(cellIndex);
 
         // Символ

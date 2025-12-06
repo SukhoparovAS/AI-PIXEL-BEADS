@@ -36,8 +36,16 @@
 
             <div class="control-group">
                 <label for="colorCount">3. Максимум цветов</label>
-                <input type="number" id="colorCount" min="2" max="60" value="8">
+                <input type="number" id="colorCount" min="2" max="60" value="8" disabled>
                 <div class="hint">Цвета подбираются автоматически (k-means по RGB).</div>
+            </div>
+
+            <div class="control-group">
+                <label style="display: flex; align-items: center; gap: 8px; cursor: pointer;">
+                    <input type="checkbox" id="autoColorCount" style="margin: 0;" checked>
+                    <span>Автоопределение количества цветов</span>
+                </label>
+                <div class="hint">Автоматически определяет оптимальное количество цветов на основе изображения.</div>
             </div>
 
             <div class="control-group">

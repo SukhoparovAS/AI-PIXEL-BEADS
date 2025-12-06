@@ -34,6 +34,7 @@ class App {
             beadHeightPreview: document.getElementById("beadHeightPreview"),
             beadHeightValue: document.getElementById("beadHeightValue"),
             colorCountInput: document.getElementById("colorCount"),
+            autoColorCountCheckbox: document.getElementById("autoColorCount"),
             showGridCheckbox: document.getElementById("showGrid"),
             convertBtn: document.getElementById("convertBtn"),
             downloadColorBtn: document.getElementById("downloadColorBtn"),
@@ -96,6 +97,7 @@ class App {
         this.elements.imageInput.addEventListener("change", (e) => this.handleImageLoad(e));
         this.elements.beadWidthInput.addEventListener("input", () => this.updateHeightPreview());
         this.elements.beadWidthInput.addEventListener("change", () => this.updateHeightPreview());
+        this.elements.autoColorCountCheckbox.addEventListener("change", () => this.handleAutoColorCountToggle());
         this.elements.convertBtn.addEventListener("click", () => this.handleConvert());
         this.elements.showGridCheckbox.addEventListener("change", () => this.handleGridToggle());
         this.elements.downloadColorBtn.addEventListener("click", () => this.handleDownloadColor());
@@ -142,6 +144,11 @@ class App {
      */
     setInitialStatus() {
         this.statusManager.set("Изображение ещё не загружено.", "");
+        
+        // Блокируем поле ввода количества цветов, если автоопределение включено
+        if (this.elements.autoColorCountCheckbox.checked) {
+            this.elements.colorCountInput.disabled = true;
+        }
     }
 
     /**
@@ -161,6 +168,12 @@ class App {
             const img = await this.imageProcessor.loadImage(file);
             this.statusManager.ok(`Изображение загружено: ${img.width}×${img.height} px.`);
             this.updateHeightPreview();
+            
+            // Если включено автоопределение, обновляем количество цветов
+            if (this.elements.autoColorCountCheckbox.checked) {
+                const estimatedColors = this.imageProcessor.estimateUniqueColors(60);
+                this.elements.colorCountInput.value = String(estimatedColors);
+            }
         } catch (error) {
             this.imageProcessor.loadedImage = null;
             this.statusManager.error(error.message);
@@ -190,12 +203,33 @@ class App {
     }
 
     /**
+     * Обрабатывает переключение автоопределения количества цветов
+     */
+    handleAutoColorCountToggle() {
+        const isAuto = this.elements.autoColorCountCheckbox.checked;
+        this.elements.colorCountInput.disabled = isAuto;
+        
+        if (isAuto && this.imageProcessor.getImage()) {
+            // Автоматически определяем количество цветов
+            const estimatedColors = this.imageProcessor.estimateUniqueColors(60);
+            this.elements.colorCountInput.value = String(estimatedColors);
+        }
+    }
+
+    /**
      * Обрабатывает генерацию схемы
      */
     handleConvert() {
         try {
             const beadWidth = parseInt(this.elements.beadWidthInput.value, 10);
-            const colorCount = parseInt(this.elements.colorCountInput.value, 10);
+            let colorCount = parseInt(this.elements.colorCountInput.value, 10);
+            
+            // Если включено автоопределение, определяем количество цветов
+            if (this.elements.autoColorCountCheckbox.checked) {
+                colorCount = this.imageProcessor.estimateUniqueColors(60);
+                this.elements.colorCountInput.value = String(colorCount);
+            }
+            
             const cellSize = 28; // Максимальное качество по умолчанию
 
             // Генерируем схему
