@@ -5,6 +5,7 @@
 
 import ImageProcessor from './core/imageProcessor.js';
 import BeadGenerator from './core/beadGenerator.js';
+import AIImageGenerator from './core/aiImageGenerator.js';
 import StatusManager from './ui/statusManager.js';
 import LegendManager from './ui/legendManager.js';
 import ImageViewer from './ui/imageViewer.js';
@@ -86,7 +87,13 @@ class App {
             currentProjectName: document.getElementById("currentProjectName"),
             projectSaveBtnText: document.getElementById("projectSaveBtnText"),
             settingsToggleBtn: document.getElementById("settingsToggleBtn"),
-            controlsContainer: document.getElementById("controlsContainer")
+            controlsContainer: document.getElementById("controlsContainer"),
+            openaiApiKeyInput: document.getElementById("openaiApiKey"),
+            aiPromptInput: document.getElementById("aiPrompt"),
+            aiAdditionalInstructions: document.getElementById("aiAdditionalInstructions"),
+            aiAspectRatio: document.getElementById("aiAspectRatio"),
+            generateAiImageBtn: document.getElementById("generateAiImageBtn"),
+            aiCostHint: document.getElementById("aiCostHint")
         };
     }
 
@@ -104,6 +111,12 @@ class App {
         this.imageViewer = new ImageViewer();
         this.progressManager = new ProgressManager();
         this.projectManager = new ProjectManager();
+        this.aiImageGenerator = new AIImageGenerator();
+        
+        // Загружаем сохраненный API ключ
+        if (this.aiImageGenerator.loadApiKey()) {
+            this.elements.openaiApiKeyInput.value = this.aiImageGenerator.apiKey;
+        }
     }
 
     /**
@@ -244,6 +257,50 @@ class App {
                 this.closeProjectSaveModal();
             }
         });
+
+        // Обработчики для AI генерации
+        this.elements.openaiApiKeyInput.addEventListener("change", () => {
+            const apiKey = this.elements.openaiApiKeyInput.value.trim();
+            if (apiKey) {
+                this.aiImageGenerator.saveApiKey(apiKey);
+                this.statusManager.ok("API ключ сохранен");
+            }
+        });
+        this.elements.generateAiImageBtn.addEventListener("click", () => this.handleGenerateAiImage());
+        
+        // Сохраняем дополнительные инструкции в localStorage
+        this.elements.aiAdditionalInstructions.addEventListener("change", () => {
+            const instructions = this.elements.aiAdditionalInstructions.value.trim();
+            if (instructions) {
+                localStorage.setItem("ai_additional_instructions", instructions);
+            } else {
+                localStorage.removeItem("ai_additional_instructions");
+            }
+        });
+        
+        // Сохраняем соотношение сторон в localStorage
+        this.elements.aiAspectRatio.addEventListener("change", () => {
+            localStorage.setItem("ai_aspect_ratio", this.elements.aiAspectRatio.value);
+            this.updateAiGenerationCost();
+        });
+        
+        // Загружаем дополнительные инструкции из localStorage
+        const savedInstructions = localStorage.getItem("ai_additional_instructions");
+        if (savedInstructions) {
+            this.elements.aiAdditionalInstructions.value = savedInstructions;
+        }
+        
+        // Загружаем соотношение сторон из localStorage
+        const savedAspectRatio = localStorage.getItem("ai_aspect_ratio");
+        if (savedAspectRatio) {
+            this.elements.aiAspectRatio.value = savedAspectRatio;
+        }
+        
+        // Обновляем стоимость при изменении соотношения сторон
+        this.updateAiGenerationCost();
+        
+        // Сохраняем ссылку на последнее сгенерированное изображение
+        this.lastGeneratedImageFile = null;
         
         // Закрытие модальных окон по Escape
         document.addEventListener("keydown", (e) => {
@@ -287,6 +344,222 @@ class App {
             container.classList.add("show");
             this.elements.settingsToggleBtn.setAttribute("aria-expanded", "true");
             if (icon) icon.textContent = "▼";
+        }
+    }
+
+    /**
+     * Обновляет отображение стоимости генерации
+     */
+    updateAiGenerationCost() {
+        if (!this.elements.aiCostHint) return;
+        
+        const selectedSize = this.elements.aiAspectRatio.value;
+        const cost = this.aiImageGenerator.calculateCost(selectedSize, "standard");
+        
+        // Форматируем стоимость
+        let costText = "$" + cost.toFixed(3);
+        if (cost >= 0.1) {
+            costText = "$" + cost.toFixed(2);
+        }
+        
+        this.elements.aiCostHint.textContent = `💰 Стоимость: ${costText}`;
+        this.elements.aiCostHint.title = `Цены DALL-E 3: 1024×1024 = $0.04, 1792×1024/1024×1792 = $0.08. HD Quality дороже в 2 раза.`;
+    }
+
+    /**
+     * Обрабатывает генерацию изображения через AI
+     */
+    async handleGenerateAiImage() {
+        const prompt = this.elements.aiPromptInput.value.trim();
+        const apiKey = this.elements.openaiApiKeyInput.value.trim();
+        
+        if (!apiKey) {
+            this.statusManager.error("Пожалуйста, введите OpenAI API ключ.");
+            this.elements.openaiApiKeyInput.focus();
+            return;
+        }
+        
+        if (!prompt) {
+            this.statusManager.error("Пожалуйста, введите описание изображения.");
+            this.elements.aiPromptInput.focus();
+            return;
+        }
+
+        // Сохраняем API ключ
+        this.aiImageGenerator.saveApiKey(apiKey);
+
+        // Блокируем кнопку
+        const btn = this.elements.generateAiImageBtn;
+        btn.disabled = true;
+        btn.classList.add('loading');
+
+        // Получаем параметры для генерации
+        const selectedSize = this.elements.aiAspectRatio.value;
+        const additionalInstructions = this.elements.aiAdditionalInstructions.value.trim();
+        // Используем фиксированную ширину 60 бусин для схемы
+        const aiBeadWidth = 60;
+
+        this.lastGeneratedImageFile = null;
+
+        // Показываем прогресс-бар
+        const progressBar = this.progressManager.show(
+            'aiGenerate',
+            'Генерация изображения через AI...',
+            this.elements.progressContainer,
+            () => {
+                // Отмена не поддерживается, но можно скрыть прогресс
+                this.progressManager.hide('aiGenerate');
+                btn.disabled = false;
+                btn.classList.remove('loading');
+            }
+        );
+
+        try {
+            // Генерируем изображение
+            this.progressManager.update('aiGenerate', 20, 'Отправка запроса в OpenAI...');
+            const imageBase64 = await this.aiImageGenerator.generateImage(
+                prompt,
+                selectedSize,
+                additionalInstructions,
+                (message) => {
+                    this.progressManager.update('aiGenerate', undefined, message);
+                }
+            );
+
+            // Конвертируем base64 в файл
+            this.progressManager.update('aiGenerate', 80, 'Конвертация изображения...');
+            const imageFile = await this.aiImageGenerator.loadImageFromBase64(
+                imageBase64,
+                (message) => {
+                    this.progressManager.update('aiGenerate', undefined, message);
+                }
+            );
+
+            // Сохраняем файл
+            this.lastGeneratedImageFile = imageFile;
+
+            // Сразу загружаем изображение и генерируем схему
+            this.progressManager.update('aiGenerate', 90, 'Загрузка изображения...');
+            
+            // Загружаем изображение
+            const img = await this.imageProcessor.loadImage(imageFile);
+            
+            // Обновляем input для совместимости
+            const dataTransfer = new DataTransfer();
+            dataTransfer.items.add(imageFile);
+            this.elements.imageInput.files = dataTransfer.files;
+            
+            // Обновляем ширину в бусинах из параметров генерации
+            this.elements.beadWidthInput.value = String(aiBeadWidth);
+            this.updateHeightPreview();
+            
+            // Если включено автоопределение, обновляем количество цветов
+            if (this.elements.autoColorCountCheckbox.checked) {
+                const estimatedColors = this.imageProcessor.estimateUniqueColors(60);
+                this.elements.colorCountInput.value = String(estimatedColors);
+            }
+
+            this.progressManager.update('aiGenerate', 95, 'Генерация схемы...');
+            
+            // Генерируем схему автоматически
+            await this.generateSchemeAfterImageLoad(aiBeadWidth);
+
+            this.progressManager.update('aiGenerate', 100, 'Готово!');
+            setTimeout(() => {
+                this.progressManager.hide('aiGenerate');
+            }, 500);
+
+            this.statusManager.ok("Изображение сгенерировано и схема создана!");
+        } catch (error) {
+            console.error('AI generation error:', error);
+            this.progressManager.hide('aiGenerate');
+            this.statusManager.error(error.message || "Ошибка при генерации изображения.");
+        } finally {
+            btn.disabled = false;
+            btn.classList.remove('loading');
+        }
+    }
+
+    /**
+     * Генерирует схему после загрузки изображения
+     * @param {number} beadWidth - ширина в бусинах
+     * @param {number} colorCount - количество цветов
+     */
+    async generateSchemeAfterImageLoad(beadWidth) {
+        try {
+            let finalColorCount;
+            
+            // Если включено автоопределение, определяем количество цветов
+            if (this.elements.autoColorCountCheckbox.checked) {
+                finalColorCount = this.imageProcessor.estimateUniqueColors(60);
+                this.elements.colorCountInput.value = String(finalColorCount);
+            } else {
+                // Используем значение из input
+                finalColorCount = parseInt(this.elements.colorCountInput.value, 10) || 8;
+            }
+            
+            const cellSize = 28; // Максимальное качество по умолчанию
+
+            // Генерируем схему
+            const result = this.beadGenerator.generate(beadWidth, finalColorCount);
+
+            // Сохраняем состояние
+            this.state.beadWidth = result.beadWidth;
+            this.state.beadHeight = result.beadHeight;
+            this.state.palette = result.palette;
+            this.state.assignments = result.assignments;
+
+            // Обновляем поля ввода, если значения изменились
+            this.elements.beadWidthInput.value = String(result.beadWidth);
+            this.elements.colorCountInput.value = String(result.palette.length);
+
+            // Проверяем ограничение по количеству символов
+            if (result.palette.length > SYMBOLS.length) {
+                this.statusManager.error(
+                    `Максимум цветов ограничен ${SYMBOLS.length} (число символов в наборе).`
+                );
+                return;
+            }
+
+            // Отрисовываем результаты
+            const showGrid = this.elements.showGridCheckbox.checked;
+            drawColorCanvas(
+                this.elements.colorCanvas,
+                result.beadWidth,
+                result.beadHeight,
+                result.palette,
+                result.assignments,
+                showGrid,
+                cellSize
+            );
+
+            drawSymbolCanvas(
+                this.elements.symbolCanvas,
+                result.beadWidth,
+                result.beadHeight,
+                result.palette,
+                result.assignments,
+                cellSize
+            );
+
+            // Обновляем легенду с поддержкой редактирования цветов
+            this.legendManager.update(result.palette, result.assignments, (colorIndex) => {
+                this.openColorEditModal(colorIndex);
+            });
+
+            // Показываем кнопки печати и сохранения
+            this.elements.printColorBtn.style.display = "inline-flex";
+            this.elements.printSymbolBtn.style.display = "inline-flex";
+            this.elements.printListBtn.style.display = "inline-flex";
+            this.elements.saveProjectBtn.style.display = "inline-flex";
+
+            this.statusManager.ok(
+                `Готово: ${result.beadWidth}×${result.beadHeight} бусин, ${result.palette.length} цветов.`
+            );
+        } catch (error) {
+            console.error('Error generating scheme:', error);
+            this.statusManager.error(`Ошибка при генерации схемы: ${error.message}`);
+            throw error;
         }
     }
 
@@ -360,6 +633,13 @@ class App {
      */
     handleConvert() {
         try {
+            // Проверяем наличие изображения в начале
+            const image = this.imageProcessor.getImage();
+            if (!image) {
+                this.statusManager.error("Изображение не загружено. Пожалуйста, загрузите изображение или сгенерируйте его через AI.");
+                return;
+            }
+            
             const beadWidth = parseInt(this.elements.beadWidthInput.value, 10);
             let colorCount = parseInt(this.elements.colorCountInput.value, 10);
             
@@ -368,8 +648,7 @@ class App {
             this.elements.convertBtn.disabled = true;
             
             // Показываем прогресс-бар для больших изображений
-            const image = this.imageProcessor.getImage();
-            const totalPixels = image ? image.width * image.height : 0;
+            const totalPixels = image.width * image.height;
             const isLarge = totalPixels > 500000; // Более 500k пикселей
             
             let progressBar = null;

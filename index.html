@@ -79,6 +79,43 @@
                 </label>
                 <div class="hint">Включает отображение сетки для удобства подсчета бусин</div>
             </div>
+
+            <div class="control-group" style="border-top: 1px solid var(--border-primary); padding-top: var(--spacing-lg); margin-top: var(--spacing-md);">
+                <label for="openaiApiKey">
+                    <span>🔑</span>
+                    <span>OpenAI API ключ</span>
+                </label>
+                <input type="password" id="openaiApiKey" placeholder="sk-..." aria-label="OpenAI API ключ">
+                <div class="hint">Ключ сохраняется локально в браузере. Получить ключ можно на <a href="https://platform.openai.com/api-keys" target="_blank" rel="noopener noreferrer" style="color: var(--accent-primary);">platform.openai.com</a></div>
+                <div style="margin-top: var(--spacing-md);">
+                    <label for="aiAdditionalInstructions" style="font-size: 12px; color: var(--text-tertiary); margin-bottom: var(--spacing-xs); display: block;">Дополнительные инструкции (опционально)</label>
+                    <textarea id="aiAdditionalInstructions" rows="2" placeholder="Например: 'в стиле пиксель-арт', 'яркие цвета', 'простой фон'..." aria-label="Дополнительные инструкции для промпта"></textarea>
+                    <div class="hint" style="margin-top: var(--spacing-xs); font-size: 11px;">Эти инструкции будут добавлены к вашему промпту. Сохраняются в браузере.</div>
+                </div>
+            </div>
+
+            <div class="control-group ai-generation-group">
+                <label for="aiPrompt">
+                    <span>🤖</span>
+                    <span>Генерация изображения через AI</span>
+                </label>
+                <textarea id="aiPrompt" rows="3" placeholder="Опишите изображение, которое хотите создать..." aria-label="Промпт для генерации изображения"></textarea>
+                <div style="margin-top: var(--spacing-sm);">
+                    <label for="aiAspectRatio" style="font-size: 12px; color: var(--text-tertiary); margin-bottom: var(--spacing-xs); display: block;">Соотношение сторон</label>
+                    <select id="aiAspectRatio" aria-label="Соотношение сторон изображения">
+                        <option value="1024x1024">Квадрат (1024×1024) - $0.04</option>
+                        <option value="1792x1024">Горизонтальное (1792×1024) - $0.08</option>
+                        <option value="1024x1792">Вертикальное (1024×1792) - $0.08</option>
+                    </select>
+                </div>
+                <div class="hint" id="aiCostHint" style="margin-top: var(--spacing-xs); color: var(--accent-primary); font-weight: 600;">
+                    💰 Стоимость: ~$0.04
+                </div>
+                <button class="btn-secondary btn" id="generateAiImageBtn" style="margin-top: var(--spacing-sm); width: 100%;" aria-label="Сгенерировать изображение через AI">
+                    <span>✨</span>
+                    <span>Сгенерировать с ИИ</span>
+                </button>
+            </div>
         </div>
 
         <div class="top-row">

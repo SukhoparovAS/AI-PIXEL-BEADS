@@ -314,6 +314,17 @@ h2 {
     margin-bottom: var(--spacing-xl);
 }
 
+/* Блок генерации ИИ занимает 2 колонки */
+.control-group.ai-generation-group {
+    grid-column: span 2;
+}
+
+@media (max-width: 768px) {
+    .control-group.ai-generation-group {
+        grid-column: span 1;
+    }
+}
+
 .control-group {
     display: flex;
     flex-direction: column;
@@ -348,6 +359,9 @@ h2 {
 /* Поля ввода */
 input[type="number"],
 input[type="file"],
+input[type="text"],
+input[type="password"],
+textarea,
 select {
     padding: var(--spacing-md) var(--spacing-lg);
     border-radius: var(--radius-md);
@@ -358,10 +372,20 @@ select {
     font-weight: 500;
     transition: all var(--transition-base);
     width: 100%;
+    font-family: inherit;
+}
+
+textarea {
+    resize: vertical;
+    min-height: 80px;
+    line-height: 1.5;
 }
 
 input[type="number"]:focus,
 input[type="file"]:focus,
+input[type="text"]:focus,
+input[type="password"]:focus,
+textarea:focus,
 select:focus {
     outline: none;
     border-color: var(--border-focus);
@@ -371,6 +395,9 @@ select:focus {
 
 input[type="number"]:disabled,
 input[type="file"]:disabled,
+input[type="text"]:disabled,
+input[type="password"]:disabled,
+textarea:disabled,
 select:disabled {
     opacity: 0.5;
     cursor: not-allowed;
@@ -1712,4 +1739,32 @@ canvas:hover {
     outline: 2px solid var(--accent-primary);
     outline-offset: 2px;
     border-radius: var(--radius-sm);
+}
+
+/* Превью AI изображения */
+#aiImagePreview {
+    background: rgba(15, 23, 42, 0.5);
+    border-radius: var(--radius-md);
+    padding: var(--spacing-md);
+    border: 1px solid var(--border-primary);
+    animation: fadeIn 0.3s ease;
+}
+
+#aiImagePreviewImg {
+    width: 100%;
+    height: auto;
+    border-radius: var(--radius-md);
+    border: 1px solid var(--border-primary);
+    cursor: pointer;
+    transition: transform var(--transition-base);
+    background: var(--bg-card);
+}
+
+#aiImagePreviewImg:hover {
+    transform: scale(1.02);
+    box-shadow: var(--shadow-lg);
+}
+
+#useAiImageBtn {
+    white-space: nowrap;
 }
