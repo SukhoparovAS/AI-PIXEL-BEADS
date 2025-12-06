@@ -151,22 +151,28 @@
 
 <!-- Модальное окно для настроек печати -->
 <div id="printModal" style="display: none; position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: rgba(0,0,0,0.7); z-index: 1000; align-items: center; justify-content: center;">
-    <div style="background: #020617; border-radius: 16px; padding: 24px; max-width: 500px; width: 90%; border: 1px solid #1e293b;">
+    <div style="background: #020617; border-radius: 16px; padding: 24px; max-width: 600px; width: 90%; border: 1px solid #1e293b; max-height: 90vh; overflow-y: auto;">
         <h2 style="margin-top: 0;">Настройки печати A4</h2>
         <div class="control-group" style="margin-bottom: 16px;">
             <label>Листов по горизонтали (0 = автоматически)</label>
-            <input type="number" id="printPagesX" min="0" max="10" value="0">
+            <input type="number" id="printPagesX" min="0" max="5" value="0">
             <div class="hint" id="printPagesXHint">Автоматически: <span id="autoPagesX">-</span></div>
         </div>
         <div class="control-group" style="margin-bottom: 16px;">
             <label>Листов по вертикали (0 = автоматически)</label>
-            <input type="number" id="printPagesY" min="0" max="10" value="0">
+            <input type="number" id="printPagesY" min="0" max="5" value="0">
             <div class="hint" id="printPagesYHint">Автоматически: <span id="autoPagesY">-</span></div>
         </div>
         <div class="control-group" style="margin-bottom: 20px; display: none;" id="printRowsGroup">
             <label>Строк на странице (0 = автоматически)</label>
-            <input type="number" id="printRowsPerPage" min="0" max="50" value="0">
+            <input type="number" id="printRowsPerPage" min="0" max="30" value="0">
             <div class="hint" id="printRowsHint">Автоматически: <span id="autoRows">-</span></div>
+        </div>
+        <div id="printPreviewContainer" style="margin-bottom: 20px; display: none;">
+            <label style="display: block; margin-bottom: 8px; font-size: 14px; color: #cbd5f5;">Превью разбиения на листы:</label>
+            <div id="printPreview" style="background: #0f172a; border: 1px solid #334155; border-radius: 8px; padding: 16px; min-height: 120px; display: flex; align-items: center; justify-content: center; color: #6b7280;">
+                Загрузка превью...
+            </div>
         </div>
         <div style="display: flex; gap: 12px; justify-content: flex-end;">
             <button class="btn-secondary btn" id="printCancelBtn">Отмена</button>

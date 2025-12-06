@@ -12,16 +12,21 @@ const A4_MARGIN = 100; // отступы в пикселях
 
 /**
  * Вычисляет оптимальное количество листов для разбивки
- * @param {number} contentWidth - ширина контента
- * @param {number} contentHeight - высота контента
+ * @param {number} contentWidth - ширина контента (после поворота, если нужен)
+ * @param {number} contentHeight - высота контента (после поворота, если нужен)
+ * @param {boolean} rotated - повернуто ли изображение (для учета доступного пространства)
  * @returns {{pagesX: number, pagesY: number, totalPages: number}}
  */
-function calculateOptimalPages(contentWidth, contentHeight) {
+function calculateOptimalPages(contentWidth, contentHeight, rotated = false) {
     const availableWidth = A4_WIDTH_300DPI - A4_MARGIN * 2;
     const availableHeight = A4_HEIGHT_300DPI - A4_MARGIN * 2;
+    
+    // Если повернуто, используем большее пространство (высота A4 больше ширины)
+    const effectiveWidth = rotated ? availableHeight : availableWidth;
+    const effectiveHeight = rotated ? availableWidth : availableHeight;
 
-    const pagesX = Math.max(1, Math.ceil(contentWidth / availableWidth));
-    const pagesY = Math.max(1, Math.ceil(contentHeight / availableHeight));
+    const pagesX = Math.max(1, Math.ceil(contentWidth / effectiveWidth));
+    const pagesY = Math.max(1, Math.ceil(contentHeight / effectiveHeight));
 
     return {
         pagesX,
@@ -42,20 +47,34 @@ function calculateOptimalPages(contentWidth, contentHeight) {
  * @returns {Array<HTMLCanvasElement>} массив canvas для каждого листа
  */
 export function generatePrintSymbols(beadWidth, beadHeight, palette, assignments, cellSize, pagesX = 0, pagesY = 0) {
-    const contentWidth = beadWidth * cellSize;
-    const contentHeight = beadHeight * cellSize;
+    const originalContentWidth = beadWidth * cellSize;
+    const originalContentHeight = beadHeight * cellSize;
+    
+    // Определяем, нужно ли поворачивать изображение для лучшего использования пространства A4
+    // Если изображение альбомное (шире, чем выше), поворачиваем на 90° против часовой стрелки
+    const needsRotation = originalContentWidth > originalContentHeight;
+    
+    // При повороте на 90° против часовой стрелки: ширина становится высотой, высота становится шириной
+    const contentWidth = needsRotation ? originalContentHeight : originalContentWidth;
+    const contentHeight = needsRotation ? originalContentWidth : originalContentHeight;
 
-    // Вычисляем оптимальное количество листов, если не указано
-    const optimal = calculateOptimalPages(contentWidth, contentHeight);
+    // Вычисляем оптимальное количество листов с учетом поворота
+    const optimal = calculateOptimalPages(contentWidth, contentHeight, needsRotation);
     if (pagesX === 0) pagesX = optimal.pagesX;
     if (pagesY === 0) pagesY = optimal.pagesY;
 
-    const availableWidth = A4_WIDTH_300DPI - A4_MARGIN * 2;
-    const availableHeight = A4_HEIGHT_300DPI - A4_MARGIN * 2;
+    // При повороте меняем местами доступное пространство
+    const availableWidth = needsRotation ? (A4_HEIGHT_300DPI - A4_MARGIN * 2) : (A4_WIDTH_300DPI - A4_MARGIN * 2);
+    const availableHeight = needsRotation ? (A4_WIDTH_300DPI - A4_MARGIN * 2) : (A4_HEIGHT_300DPI - A4_MARGIN * 2);
 
     const pages = [];
-    const beadsPerPageX = Math.ceil(beadWidth / pagesX);
-    const beadsPerPageY = Math.ceil(beadHeight / pagesY);
+    
+    // При повороте меняем местами размеры для разбиения на страницы
+    const effectiveBeadWidth = needsRotation ? beadHeight : beadWidth;
+    const effectiveBeadHeight = needsRotation ? beadWidth : beadHeight;
+    
+    const beadsPerPageX = Math.ceil(effectiveBeadWidth / pagesX);
+    const beadsPerPageY = Math.ceil(effectiveBeadHeight / pagesY);
 
     for (let pageY = 0; pageY < pagesY; pageY++) {
         for (let pageX = 0; pageX < pagesX; pageX++) {
@@ -69,10 +88,16 @@ export function generatePrintSymbols(beadWidth, beadHeight, palette, assignments
             ctx.fillRect(0, 0, canvas.width, canvas.height);
 
             // Вычисляем область схемы для этого листа
-            const startBeadX = pageX * beadsPerPageX;
-            const startBeadY = pageY * beadsPerPageY;
-            const endBeadX = Math.min(startBeadX + beadsPerPageX, beadWidth);
-            const endBeadY = Math.min(startBeadY + beadsPerPageY, beadHeight);
+            // При повороте координаты меняются местами
+            const startBeadX = needsRotation ? 
+                (pageY * beadsPerPageY) : 
+                (pageX * beadsPerPageX);
+            const startBeadY = needsRotation ? 
+                (pageX * beadsPerPageX) : 
+                (pageY * beadsPerPageY);
+            
+            const endBeadX = Math.min(startBeadX + (needsRotation ? beadsPerPageY : beadsPerPageX), beadWidth);
+            const endBeadY = Math.min(startBeadY + (needsRotation ? beadsPerPageX : beadsPerPageY), beadHeight);
 
             const beadsOnPageX = endBeadX - startBeadX;
             const beadsOnPageY = endBeadY - startBeadY;
@@ -86,60 +111,133 @@ export function generatePrintSymbols(beadWidth, beadHeight, palette, assignments
             const scaledWidth = beadsOnPageX * scaledCellSize;
             const scaledHeight = beadsOnPageY * scaledCellSize;
 
-            const offsetX = A4_MARGIN + (availableWidth - scaledWidth) / 2;
-            const offsetY = A4_MARGIN + (availableHeight - scaledHeight) / 2;
+            // Центрируем на странице
+            const centerX = A4_WIDTH_300DPI / 2;
+            const centerY = A4_HEIGHT_300DPI / 2;
 
-            // Рисуем схему
-            for (let by = startBeadY; by < endBeadY; by++) {
-                for (let bx = startBeadX; bx < endBeadX; bx++) {
-                    const i = by * beadWidth + bx;
-                    const cluster = assignments[i];
-                    const c = palette[cluster];
-                    const symbol = SYMBOLS[cluster] || "?";
+            // Сохраняем состояние контекста
+            ctx.save();
 
-                    const localX = bx - startBeadX;
-                    const localY = by - startBeadY;
+            // Если нужно повернуть, применяем трансформацию
+            if (needsRotation) {
+                // Поворачиваем на 90° против часовой стрелки вокруг центра страницы
+                ctx.translate(centerX, centerY);
+                ctx.rotate(-Math.PI / 2);
+                ctx.translate(-centerY, -centerX);
+                
+                // При повороте смещения также меняются местами
+                const offsetX = centerY - scaledWidth / 2;
+                const offsetY = centerX - scaledHeight / 2;
+                
+                // Рисуем схему с повернутыми координатами
+                for (let by = startBeadY; by < endBeadY; by++) {
+                    for (let bx = startBeadX; bx < endBeadX; bx++) {
+                        const i = by * beadWidth + bx;
+                        const cluster = assignments[i];
+                        const c = palette[cluster];
+                        const symbol = SYMBOLS[cluster] || "?";
 
-                    const px = offsetX + localX * scaledCellSize;
-                    const py = offsetY + localY * scaledCellSize;
+                        const localX = bx - startBeadX;
+                        const localY = by - startBeadY;
 
-                    // Фон ячейки
-                    ctx.fillStyle = `rgb(${c.r}, ${c.g}, ${c.b})`;
-                    ctx.fillRect(px, py, scaledCellSize, scaledCellSize);
+                        const px = offsetX + localX * scaledCellSize;
+                        const py = offsetY + localY * scaledCellSize;
 
-                    // Символ
-                    const brightness = (c.r * 299 + c.g * 587 + c.b * 114) / 1000;
-                    ctx.fillStyle = brightness > 128 ? "#000000" : "#ffffff";
-                    ctx.font = `${Math.round(scaledCellSize * 0.6)}px monospace`;
-                    ctx.textAlign = "center";
-                    ctx.textBaseline = "middle";
-                    ctx.fillText(
-                        symbol,
-                        px + scaledCellSize / 2,
-                        py + scaledCellSize / 2
-                    );
+                        // Фон ячейки
+                        ctx.fillStyle = `rgb(${c.r}, ${c.g}, ${c.b})`;
+                        ctx.fillRect(px, py, scaledCellSize, scaledCellSize);
+
+                        // Символ
+                        const brightness = (c.r * 299 + c.g * 587 + c.b * 114) / 1000;
+                        ctx.fillStyle = brightness > 128 ? "#000000" : "#ffffff";
+                        ctx.font = `${Math.round(scaledCellSize * 0.6)}px monospace`;
+                        ctx.textAlign = "center";
+                        ctx.textBaseline = "middle";
+                        ctx.fillText(
+                            symbol,
+                            px + scaledCellSize / 2,
+                            py + scaledCellSize / 2
+                        );
+                    }
+                }
+
+                // Рисуем сетку
+                ctx.strokeStyle = "#d4d4d4";
+                ctx.lineWidth = 1;
+                for (let x = 0; x <= beadsOnPageX; x++) {
+                    const px = offsetX + x * scaledCellSize + 0.5;
+                    ctx.beginPath();
+                    ctx.moveTo(px, offsetY);
+                    ctx.lineTo(px, offsetY + scaledHeight);
+                    ctx.stroke();
+                }
+                for (let y = 0; y <= beadsOnPageY; y++) {
+                    const py = offsetY + y * scaledCellSize + 0.5;
+                    ctx.beginPath();
+                    ctx.moveTo(offsetX, py);
+                    ctx.lineTo(offsetX + scaledWidth, py);
+                    ctx.stroke();
+                }
+            } else {
+                // Без поворота - обычная отрисовка
+                const offsetX = A4_MARGIN + (availableWidth - scaledWidth) / 2;
+                const offsetY = A4_MARGIN + (availableHeight - scaledHeight) / 2;
+
+                // Рисуем схему
+                for (let by = startBeadY; by < endBeadY; by++) {
+                    for (let bx = startBeadX; bx < endBeadX; bx++) {
+                        const i = by * beadWidth + bx;
+                        const cluster = assignments[i];
+                        const c = palette[cluster];
+                        const symbol = SYMBOLS[cluster] || "?";
+
+                        const localX = bx - startBeadX;
+                        const localY = by - startBeadY;
+
+                        const px = offsetX + localX * scaledCellSize;
+                        const py = offsetY + localY * scaledCellSize;
+
+                        // Фон ячейки
+                        ctx.fillStyle = `rgb(${c.r}, ${c.g}, ${c.b})`;
+                        ctx.fillRect(px, py, scaledCellSize, scaledCellSize);
+
+                        // Символ
+                        const brightness = (c.r * 299 + c.g * 587 + c.b * 114) / 1000;
+                        ctx.fillStyle = brightness > 128 ? "#000000" : "#ffffff";
+                        ctx.font = `${Math.round(scaledCellSize * 0.6)}px monospace`;
+                        ctx.textAlign = "center";
+                        ctx.textBaseline = "middle";
+                        ctx.fillText(
+                            symbol,
+                            px + scaledCellSize / 2,
+                            py + scaledCellSize / 2
+                        );
+                    }
+                }
+
+                // Рисуем сетку
+                ctx.strokeStyle = "#d4d4d4";
+                ctx.lineWidth = 1;
+                for (let x = 0; x <= beadsOnPageX; x++) {
+                    const px = offsetX + x * scaledCellSize + 0.5;
+                    ctx.beginPath();
+                    ctx.moveTo(px, offsetY);
+                    ctx.lineTo(px, offsetY + scaledHeight);
+                    ctx.stroke();
+                }
+                for (let y = 0; y <= beadsOnPageY; y++) {
+                    const py = offsetY + y * scaledCellSize + 0.5;
+                    ctx.beginPath();
+                    ctx.moveTo(offsetX, py);
+                    ctx.lineTo(offsetX + scaledWidth, py);
+                    ctx.stroke();
                 }
             }
 
-            // Рисуем сетку
-            ctx.strokeStyle = "#d4d4d4";
-            ctx.lineWidth = 1;
-            for (let x = 0; x <= beadsOnPageX; x++) {
-                const px = offsetX + x * scaledCellSize + 0.5;
-                ctx.beginPath();
-                ctx.moveTo(px, offsetY);
-                ctx.lineTo(px, offsetY + scaledHeight);
-                ctx.stroke();
-            }
-            for (let y = 0; y <= beadsOnPageY; y++) {
-                const py = offsetY + y * scaledCellSize + 0.5;
-                ctx.beginPath();
-                ctx.moveTo(offsetX, py);
-                ctx.lineTo(offsetX + scaledWidth, py);
-                ctx.stroke();
-            }
+            // Восстанавливаем состояние контекста
+            ctx.restore();
 
-            // Номер листа
+            // Номер листа (рисуем после восстановления, чтобы он не поворачивался)
             const pageNum = pageY * pagesX + pageX + 1;
             ctx.fillStyle = "#666666";
             ctx.font = "24px sans-serif";
@@ -155,7 +253,7 @@ export function generatePrintSymbols(beadWidth, beadHeight, palette, assignments
         }
     }
 
-    return { pages, pagesX, pagesY, optimal };
+    return { pages, pagesX, pagesY, optimal, rotated: needsRotation };
 }
 
 /**
@@ -171,19 +269,32 @@ export function generatePrintSymbols(beadWidth, beadHeight, palette, assignments
  */
 export function generatePrintColor(beadWidth, beadHeight, palette, assignments, showGrid, pagesX = 0, pagesY = 0) {
     const pixelSize = showGrid ? 8 : 1;
-    const contentWidth = beadWidth * pixelSize;
-    const contentHeight = beadHeight * pixelSize;
+    const originalContentWidth = beadWidth * pixelSize;
+    const originalContentHeight = beadHeight * pixelSize;
+    
+    // Определяем, нужно ли поворачивать изображение
+    const needsRotation = originalContentWidth > originalContentHeight;
+    
+    // При повороте на 90° против часовой стрелки: ширина становится высотой, высота становится шириной
+    const contentWidth = needsRotation ? originalContentHeight : originalContentWidth;
+    const contentHeight = needsRotation ? originalContentWidth : originalContentHeight;
 
-    const optimal = calculateOptimalPages(contentWidth, contentHeight);
+    const optimal = calculateOptimalPages(contentWidth, contentHeight, needsRotation);
     if (pagesX === 0) pagesX = optimal.pagesX;
     if (pagesY === 0) pagesY = optimal.pagesY;
 
-    const availableWidth = A4_WIDTH_300DPI - A4_MARGIN * 2;
-    const availableHeight = A4_HEIGHT_300DPI - A4_MARGIN * 2;
+    // При повороте меняем местами доступное пространство
+    const availableWidth = needsRotation ? (A4_HEIGHT_300DPI - A4_MARGIN * 2) : (A4_WIDTH_300DPI - A4_MARGIN * 2);
+    const availableHeight = needsRotation ? (A4_WIDTH_300DPI - A4_MARGIN * 2) : (A4_HEIGHT_300DPI - A4_MARGIN * 2);
 
     const pages = [];
-    const beadsPerPageX = Math.ceil(beadWidth / pagesX);
-    const beadsPerPageY = Math.ceil(beadHeight / pagesY);
+    
+    // При повороте меняем местами размеры для разбиения на страницы
+    const effectiveBeadWidth = needsRotation ? beadHeight : beadWidth;
+    const effectiveBeadHeight = needsRotation ? beadWidth : beadHeight;
+    
+    const beadsPerPageX = Math.ceil(effectiveBeadWidth / pagesX);
+    const beadsPerPageY = Math.ceil(effectiveBeadHeight / pagesY);
 
     for (let pageY = 0; pageY < pagesY; pageY++) {
         for (let pageX = 0; pageX < pagesX; pageX++) {
@@ -195,10 +306,16 @@ export function generatePrintColor(beadWidth, beadHeight, palette, assignments, 
             ctx.fillStyle = "#ffffff";
             ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-            const startBeadX = pageX * beadsPerPageX;
-            const startBeadY = pageY * beadsPerPageY;
-            const endBeadX = Math.min(startBeadX + beadsPerPageX, beadWidth);
-            const endBeadY = Math.min(startBeadY + beadsPerPageY, beadHeight);
+            // Вычисляем область для этого листа
+            const startBeadX = needsRotation ? 
+                (pageY * beadsPerPageY) : 
+                (pageX * beadsPerPageX);
+            const startBeadY = needsRotation ? 
+                (pageX * beadsPerPageX) : 
+                (pageY * beadsPerPageY);
+            
+            const endBeadX = Math.min(startBeadX + (needsRotation ? beadsPerPageY : beadsPerPageX), beadWidth);
+            const endBeadY = Math.min(startBeadY + (needsRotation ? beadsPerPageX : beadsPerPageY), beadHeight);
 
             const beadsOnPageX = endBeadX - startBeadX;
             const beadsOnPageY = endBeadY - startBeadY;
@@ -211,44 +328,102 @@ export function generatePrintColor(beadWidth, beadHeight, palette, assignments, 
             const scaledWidth = beadsOnPageX * scaledPixelSize;
             const scaledHeight = beadsOnPageY * scaledPixelSize;
 
-            const offsetX = A4_MARGIN + (availableWidth - scaledWidth) / 2;
-            const offsetY = A4_MARGIN + (availableHeight - scaledHeight) / 2;
+            // Центрируем на странице
+            const centerX = A4_WIDTH_300DPI / 2;
+            const centerY = A4_HEIGHT_300DPI / 2;
 
-            // Создаем ImageData для пикселей
-            const imgData = ctx.createImageData(scaledWidth, scaledHeight);
-            const data = imgData.data;
+            // Сохраняем состояние контекста
+            ctx.save();
 
-            for (let by = startBeadY; by < endBeadY; by++) {
-                for (let bx = startBeadX; bx < endBeadX; bx++) {
-                    const i = by * beadWidth + bx;
-                    const cluster = assignments[i];
-                    const c = palette[cluster];
+            // Если нужно повернуть, применяем трансформацию
+            if (needsRotation) {
+                // Поворачиваем на 90° против часовой стрелки вокруг центра страницы
+                ctx.translate(centerX, centerY);
+                ctx.rotate(-Math.PI / 2);
+                ctx.translate(-centerY, -centerX);
+                
+                const offsetX = centerY - scaledWidth / 2;
+                const offsetY = centerX - scaledHeight / 2;
 
-                    const localX = bx - startBeadX;
-                    const localY = by - startBeadY;
+                // Создаем ImageData для пикселей
+                const imgData = ctx.createImageData(scaledWidth, scaledHeight);
+                const data = imgData.data;
 
-                    for (let sy = 0; sy < scaledPixelSize; sy++) {
-                        for (let sx = 0; sx < scaledPixelSize; sx++) {
-                            const px = localX * scaledPixelSize + sx;
-                            const py = localY * scaledPixelSize + sy;
-                            const idx = (py * scaledWidth + px) * 4;
+                for (let by = startBeadY; by < endBeadY; by++) {
+                    for (let bx = startBeadX; bx < endBeadX; bx++) {
+                        const i = by * beadWidth + bx;
+                        const cluster = assignments[i];
+                        const c = palette[cluster];
 
-                            if (showGrid && (sx === 0 || sy === 0 || sx === scaledPixelSize - 1 || sy === scaledPixelSize - 1)) {
-                                data[idx] = 80;
-                                data[idx + 1] = 80;
-                                data[idx + 2] = 80;
-                            } else {
-                                data[idx] = c.r;
-                                data[idx + 1] = c.g;
-                                data[idx + 2] = c.b;
+                        const localX = bx - startBeadX;
+                        const localY = by - startBeadY;
+
+                        for (let sy = 0; sy < scaledPixelSize; sy++) {
+                            for (let sx = 0; sx < scaledPixelSize; sx++) {
+                                const px = localX * scaledPixelSize + sx;
+                                const py = localY * scaledPixelSize + sy;
+                                const idx = (py * scaledWidth + px) * 4;
+
+                                if (showGrid && (sx === 0 || sy === 0 || sx === scaledPixelSize - 1 || sy === scaledPixelSize - 1)) {
+                                    data[idx] = 80;
+                                    data[idx + 1] = 80;
+                                    data[idx + 2] = 80;
+                                } else {
+                                    data[idx] = c.r;
+                                    data[idx + 1] = c.g;
+                                    data[idx + 2] = c.b;
+                                }
+                                data[idx + 3] = 255;
                             }
-                            data[idx + 3] = 255;
                         }
                     }
                 }
+
+                ctx.putImageData(imgData, offsetX, offsetY);
+            } else {
+                // Без поворота - обычная отрисовка
+                const offsetX = A4_MARGIN + (availableWidth - scaledWidth) / 2;
+                const offsetY = A4_MARGIN + (availableHeight - scaledHeight) / 2;
+
+                // Создаем ImageData для пикселей
+                const imgData = ctx.createImageData(scaledWidth, scaledHeight);
+                const data = imgData.data;
+
+                for (let by = startBeadY; by < endBeadY; by++) {
+                    for (let bx = startBeadX; bx < endBeadX; bx++) {
+                        const i = by * beadWidth + bx;
+                        const cluster = assignments[i];
+                        const c = palette[cluster];
+
+                        const localX = bx - startBeadX;
+                        const localY = by - startBeadY;
+
+                        for (let sy = 0; sy < scaledPixelSize; sy++) {
+                            for (let sx = 0; sx < scaledPixelSize; sx++) {
+                                const px = localX * scaledPixelSize + sx;
+                                const py = localY * scaledPixelSize + sy;
+                                const idx = (py * scaledWidth + px) * 4;
+
+                                if (showGrid && (sx === 0 || sy === 0 || sx === scaledPixelSize - 1 || sy === scaledPixelSize - 1)) {
+                                    data[idx] = 80;
+                                    data[idx + 1] = 80;
+                                    data[idx + 2] = 80;
+                                } else {
+                                    data[idx] = c.r;
+                                    data[idx + 1] = c.g;
+                                    data[idx + 2] = c.b;
+                                }
+                                data[idx + 3] = 255;
+                            }
+                        }
+                    }
+                }
+
+                ctx.putImageData(imgData, offsetX, offsetY);
             }
 
-            ctx.putImageData(imgData, offsetX, offsetY);
+            // Восстанавливаем состояние контекста
+            ctx.restore();
 
             const pageNum = pageY * pagesX + pageX + 1;
             ctx.fillStyle = "#666666";
@@ -265,7 +440,7 @@ export function generatePrintColor(beadWidth, beadHeight, palette, assignments, 
         }
     }
 
-    return { pages, pagesX, pagesY, optimal };
+    return { pages, pagesX, pagesY, optimal, rotated: needsRotation };
 }
 
 /**
@@ -393,3 +568,4 @@ export function generatePrintList(palette, assignments, beadWidth, beadHeight, r
 
     return { pages, rowsPerPage: optimalRowsPerPage, totalPages };
 }
+

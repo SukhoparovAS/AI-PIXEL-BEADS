@@ -89,3 +89,4 @@ class ImageProcessor {
 }
 
 export default ImageProcessor;
+

@@ -51,6 +51,8 @@ class App {
             autoPagesX: document.getElementById("autoPagesX"),
             autoPagesY: document.getElementById("autoPagesY"),
             autoRows: document.getElementById("autoRows"),
+            printPreviewContainer: document.getElementById("printPreviewContainer"),
+            printPreview: document.getElementById("printPreview"),
             printCancelBtn: document.getElementById("printCancelBtn"),
             printConfirmBtn: document.getElementById("printConfirmBtn"),
             statusEl: document.getElementById("status"),
@@ -110,6 +112,17 @@ class App {
                 this.closePrintModal();
             }
         });
+        
+        // Обработчики для обновления превью и валидации
+        this.elements.printPagesX.addEventListener("input", () => {
+            this.validatePrintPages();
+            this.updatePrintPreview();
+        });
+        this.elements.printPagesY.addEventListener("input", () => {
+            this.validatePrintPages();
+            this.updatePrintPreview();
+        });
+        this.elements.printRowsPerPage.addEventListener("input", () => this.updatePrintPreview());
 
         // Обработчики кликов на canvas для полноэкранного просмотра
         this.elements.colorCanvas.addEventListener("click", () => {
@@ -358,6 +371,10 @@ class App {
             this.elements.autoPagesY.textContent = String(optimal.pagesY);
         }
 
+        // Показываем превью
+        this.elements.printPreviewContainer.style.display = 'block';
+        this.updatePrintPreview();
+
         this.elements.printModal.style.display = "flex";
     }
 
@@ -366,7 +383,267 @@ class App {
      */
     closePrintModal() {
         this.elements.printModal.style.display = "none";
+        this.elements.printPreviewContainer.style.display = "none";
         this.state.printType = null;
+    }
+
+    /**
+     * Валидирует количество листов для печати
+     */
+    validatePrintPages() {
+        const MAX_PAGES = 5;
+        const MAX_TOTAL_PAGES = 25; // Максимум 5x5 = 25 страниц
+        
+        let pagesX = parseInt(this.elements.printPagesX.value, 10) || 0;
+        let pagesY = parseInt(this.elements.printPagesY.value, 10) || 0;
+        
+        // Ограничиваем максимальное значение для каждого измерения
+        if (pagesX > MAX_PAGES) {
+            this.elements.printPagesX.value = MAX_PAGES;
+            pagesX = MAX_PAGES;
+        }
+        if (pagesY > MAX_PAGES) {
+            this.elements.printPagesY.value = MAX_PAGES;
+            pagesY = MAX_PAGES;
+        }
+        
+        // Проверяем общее количество страниц
+        if (pagesX > 0 && pagesY > 0) {
+            const totalPages = pagesX * pagesY;
+            if (totalPages > MAX_TOTAL_PAGES) {
+                // Автоматически корректируем, если превышено
+                if (pagesX >= pagesY) {
+                    this.elements.printPagesY.value = Math.floor(MAX_TOTAL_PAGES / pagesX);
+                } else {
+                    this.elements.printPagesX.value = Math.floor(MAX_TOTAL_PAGES / pagesY);
+                }
+                this.statusManager.warning(`Количество страниц ограничено максимумом ${MAX_TOTAL_PAGES} страниц.`);
+            }
+        }
+    }
+
+    /**
+     * Создает миниатюру страницы из реальной страницы печати
+     * @param {HTMLCanvasElement} printPageCanvas - canvas реальной страницы печати
+     * @param {number} thumbnailWidth - ширина миниатюры
+     * @param {number} thumbnailHeight - высота миниатюры
+     * @returns {string} data URL миниатюры
+     */
+    createPageThumbnailFromPrintPage(printPageCanvas, thumbnailWidth, thumbnailHeight) {
+        if (!printPageCanvas || printPageCanvas.width === 0 || printPageCanvas.height === 0) {
+            return null;
+        }
+        
+        // Создаем миниатюру
+        const thumbnailCanvas = document.createElement("canvas");
+        thumbnailCanvas.width = thumbnailWidth;
+        thumbnailCanvas.height = thumbnailHeight;
+        const thumbnailCtx = thumbnailCanvas.getContext("2d");
+        
+        // Рисуем белый фон
+        thumbnailCtx.fillStyle = "#ffffff";
+        thumbnailCtx.fillRect(0, 0, thumbnailWidth, thumbnailHeight);
+        
+        // Масштабируем реальную страницу печати до размера миниатюры
+        thumbnailCtx.drawImage(
+            printPageCanvas,
+            0, 0, printPageCanvas.width, printPageCanvas.height,
+            0, 0, thumbnailWidth, thumbnailHeight
+        );
+        
+        return thumbnailCanvas.toDataURL("image/png");
+    }
+
+    /**
+     * Обновляет превью разбиения на листы
+     */
+    updatePrintPreview() {
+        const type = this.state.printType;
+        if (!type || this.state.palette.length === 0) {
+            return;
+        }
+
+        try {
+            let pagesX = 0;
+            let pagesY = 0;
+            let totalPages = 0;
+            let previewHTML = '';
+
+            if (type === 'list') {
+                const rowsPerPage = parseInt(this.elements.printRowsPerPage.value, 10) || 0;
+                const tempResult = generatePrintList(
+                    this.state.palette,
+                    this.state.assignments,
+                    this.state.beadWidth,
+                    this.state.beadHeight,
+                    rowsPerPage
+                );
+                totalPages = tempResult.totalPages;
+                const rows = tempResult.rowsPerPage;
+                const totalRows = this.state.palette.length;
+
+                previewHTML = `<div style="display: flex; flex-direction: column; gap: 12px; width: 100%;">
+                    <div style="color: #cbd5f5; font-size: 14px; margin-bottom: 4px;">
+                        Всего страниц: <strong style="color: #38bdf8;">${totalPages}</strong> | Строк на странице: <strong style="color: #38bdf8;">${rows}</strong>
+                    </div>
+                    <div style="display: flex; flex-wrap: wrap; gap: 8px;">`;
+
+                for (let page = 0; page < totalPages; page++) {
+                    const startRow = page * rows;
+                    const endRow = Math.min(startRow + rows, totalRows);
+                    const rowsOnPage = endRow - startRow;
+                    
+                    previewHTML += `<div style="
+                        background: linear-gradient(135deg, #1e293b, #334155);
+                        border: 2px solid #475569;
+                        border-radius: 8px;
+                        padding: 12px 16px;
+                        min-width: 120px;
+                        text-align: center;
+                        color: #e5e7eb;
+                    ">
+                        <div style="font-weight: 600; font-size: 18px; color: #38bdf8; margin-bottom: 4px;">Стр. ${page + 1}</div>
+                        <div style="font-size: 12px; color: #94a3b8;">Строк: ${rowsOnPage}</div>
+                    </div>`;
+                }
+
+                previewHTML += `</div></div>`;
+            } else {
+                pagesX = parseInt(this.elements.printPagesX.value, 10) || 0;
+                pagesY = parseInt(this.elements.printPagesY.value, 10) || 0;
+
+                // Валидируем и ограничиваем количество страниц
+                this.validatePrintPages();
+                pagesX = parseInt(this.elements.printPagesX.value, 10) || 0;
+                pagesY = parseInt(this.elements.printPagesY.value, 10) || 0;
+
+                const cellSize = type === 'symbol' ? parseInt(this.elements.cellSizeSelect.value, 10) : 1;
+                const showGrid = type === 'color' ? this.elements.showGridCheckbox.checked : false;
+
+                if (pagesX === 0 || pagesY === 0) {
+                    if (type === 'symbol') {
+                        const optimal = generatePrintSymbols(
+                            this.state.beadWidth,
+                            this.state.beadHeight,
+                            this.state.palette,
+                            this.state.assignments,
+                            cellSize,
+                            0,
+                            0
+                        ).optimal;
+                        pagesX = optimal.pagesX;
+                        pagesY = optimal.pagesY;
+                    } else {
+                        const optimal = generatePrintColor(
+                            this.state.beadWidth,
+                            this.state.beadHeight,
+                            this.state.palette,
+                            this.state.assignments,
+                            showGrid,
+                            0,
+                            0
+                        ).optimal;
+                        pagesX = optimal.pagesX;
+                        pagesY = optimal.pagesY;
+                    }
+                }
+
+                totalPages = pagesX * pagesY;
+
+                // Генерируем реальные страницы печати для превью
+                let printPages = [];
+                if (type === 'symbol') {
+                    const result = generatePrintSymbols(
+                        this.state.beadWidth,
+                        this.state.beadHeight,
+                        this.state.palette,
+                        this.state.assignments,
+                        cellSize,
+                        pagesX,
+                        pagesY
+                    );
+                    printPages = result.pages;
+                } else {
+                    const result = generatePrintColor(
+                        this.state.beadWidth,
+                        this.state.beadHeight,
+                        this.state.palette,
+                        this.state.assignments,
+                        showGrid,
+                        pagesX,
+                        pagesY
+                    );
+                    printPages = result.pages;
+                }
+                
+                previewHTML = `<div style="display: flex; flex-direction: column; gap: 12px; width: 100%;">
+                    <div style="color: #cbd5f5; font-size: 14px; margin-bottom: 4px;">
+                        Всего страниц: <strong style="color: #38bdf8;">${totalPages}</strong> (${pagesX} × ${pagesY})
+                    </div>
+                    <div style="display: grid; grid-template-columns: repeat(${Math.min(pagesX, 6)}, 1fr); gap: 8px; max-width: 100%; overflow-y: auto; padding-right: 8px;">`;
+
+                let pageNum = 1;
+                for (let y = 0; y < pagesY; y++) {
+                    for (let x = 0; x < pagesX; x++) {
+                        // Размер миниатюры зависит от количества страниц
+                        const baseSize = totalPages > 20 ? 80 : 120;
+                        const thumbnailWidth = baseSize;
+                        const thumbnailHeight = Math.round(baseSize * 0.707); // A4 соотношение
+                        
+                        // Получаем индекс страницы (страницы генерируются в том же порядке)
+                        const pageIndex = y * pagesX + x;
+                        const printPageCanvas = printPages[pageIndex];
+                        
+                        // Создаем миниатюру из реальной страницы печати
+                        const thumbnailData = printPageCanvas ? 
+                            this.createPageThumbnailFromPrintPage(printPageCanvas, thumbnailWidth, thumbnailHeight) : 
+                            null;
+                        
+                        previewHTML += `<div style="
+                            aspect-ratio: 0.707;
+                            background: linear-gradient(135deg, #1e293b, #334155);
+                            border: 2px solid #475569;
+                            border-radius: 8px;
+                            position: relative;
+                            overflow: hidden;
+                            min-width: 0;
+                        ">
+                            ${thumbnailData ? `<img src="${thumbnailData}" style="width: 100%; height: 100%; object-fit: fill; display: block;" alt="Страница ${pageNum}">` : '<div style="display: flex; align-items: center; justify-content: center; width: 100%; height: 100%; color: #38bdf8; font-weight: 600;">Загрузка...</div>'}
+                            <div style="
+                                position: absolute;
+                                top: 4px;
+                                left: 4px;
+                                background: rgba(15, 23, 42, 0.8);
+                                color: #38bdf8;
+                                font-weight: 600;
+                                font-size: ${totalPages > 20 ? '10px' : '12px'};
+                                padding: 2px 6px;
+                                border-radius: 4px;
+                            ">${pageNum}</div>
+                            <div style="
+                                position: absolute;
+                                bottom: 4px;
+                                right: 6px;
+                                background: rgba(15, 23, 42, 0.8);
+                                font-size: 10px;
+                                color: #94a3b8;
+                                font-weight: normal;
+                                padding: 2px 6px;
+                                border-radius: 4px;
+                            ">${x + 1},${y + 1}</div>
+                        </div>`;
+                        pageNum++;
+                    }
+                }
+
+                previewHTML += `</div></div>`;
+            }
+
+            this.elements.printPreview.innerHTML = previewHTML;
+        } catch (error) {
+            console.error('Ошибка при генерации превью:', error);
+            this.elements.printPreview.innerHTML = '<div style="color: #ef4444;">Ошибка при генерации превью</div>';
+        }
     }
 
     /**
@@ -381,8 +658,14 @@ class App {
             let filename;
 
             if (type === 'symbol') {
-                const pagesX = parseInt(this.elements.printPagesX.value, 10) || 0;
-                const pagesY = parseInt(this.elements.printPagesY.value, 10) || 0;
+                let pagesX = parseInt(this.elements.printPagesX.value, 10) || 0;
+                let pagesY = parseInt(this.elements.printPagesY.value, 10) || 0;
+                
+                // Валидируем перед генерацией
+                this.validatePrintPages();
+                pagesX = parseInt(this.elements.printPagesX.value, 10) || 0;
+                pagesY = parseInt(this.elements.printPagesY.value, 10) || 0;
+                
                 const cellSize = parseInt(this.elements.cellSizeSelect.value, 10);
                 
                 const result = generatePrintSymbols(
@@ -397,8 +680,14 @@ class App {
                 pages = result.pages;
                 filename = "beads_symbols_print";
             } else if (type === 'color') {
-                const pagesX = parseInt(this.elements.printPagesX.value, 10) || 0;
-                const pagesY = parseInt(this.elements.printPagesY.value, 10) || 0;
+                let pagesX = parseInt(this.elements.printPagesX.value, 10) || 0;
+                let pagesY = parseInt(this.elements.printPagesY.value, 10) || 0;
+                
+                // Валидируем перед генерацией
+                this.validatePrintPages();
+                pagesX = parseInt(this.elements.printPagesX.value, 10) || 0;
+                pagesY = parseInt(this.elements.printPagesY.value, 10) || 0;
+                
                 const showGrid = this.elements.showGridCheckbox.checked;
                 
                 const result = generatePrintColor(
@@ -446,3 +735,4 @@ class App {
 document.addEventListener('DOMContentLoaded', () => {
     new App();
 });
+

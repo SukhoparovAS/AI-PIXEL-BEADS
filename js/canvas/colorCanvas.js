@@ -68,3 +68,4 @@ export function drawColorCanvas(canvas, beadWidth, beadHeight, palette, assignme
 
     ctx.putImageData(imgData, 0, 0);
 }
+

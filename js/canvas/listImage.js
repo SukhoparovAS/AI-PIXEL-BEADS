@@ -132,3 +132,4 @@ export function generateListImage(palette, assignments, beadWidth, beadHeight) {
 
     return canvas;
 }
+

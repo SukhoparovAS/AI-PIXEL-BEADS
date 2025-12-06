@@ -73,3 +73,4 @@ export function drawSymbolCanvas(canvas, beadWidth, beadHeight, palette, assignm
         ctx.stroke();
     }
 }
+

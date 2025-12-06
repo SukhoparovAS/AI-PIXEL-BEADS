@@ -111,3 +111,4 @@ export function kMeans(pixels, k, maxIterations = 12) {
         assignments: assignments
     };
 }
+

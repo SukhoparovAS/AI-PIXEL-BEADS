@@ -38,6 +38,15 @@ class StatusManager {
     ok(text) {
         this.set(text, 'ok');
     }
+
+    /**
+     * Устанавливает предупреждение
+     * @param {string} text - текст предупреждения
+     */
+    warning(text) {
+        this.set(text, 'ok'); // Используем ok стиль, но можно добавить отдельный класс
+    }
 }
 
 export default StatusManager;
+
