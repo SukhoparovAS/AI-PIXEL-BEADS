@@ -2,30 +2,39 @@
 <html lang="ru">
 <head>
     <meta charset="UTF-8">
-
-
-    <title>Конвертер изображений для вышивки бусинами</title>
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Конвертер изображений в схемы для вышивки бусинами. Создавайте красивые схемы с автоматическим подбором цветов.">
+    <title>Конвертер изображений для вышивки бусинами</title>
     <link rel="stylesheet" href="css/styles.css">
 </head>
 <body>
 <div class="app">
     <div class="card">
-        <h1>Конвертер изображений для вышивки бусинами</h1>
-        <p class="hint">
-            1. Загрузите картинку • 2. Задайте ширину в бусинах и число цветов • 3. Нажмите «Сгенерировать схему».
-        </p>
+        <header>
+            <h1>🎨 Конвертер изображений для вышивки бусинами</h1>
+            <p class="hint">
+                <span>1️⃣ Загрузите картинку</span> • 
+                <span>2️⃣ Задайте параметры</span> • 
+                <span>3️⃣ Сгенерируйте схему</span>
+            </p>
+        </header>
 
         <div class="controls">
             <div class="control-group">
-                <label for="imageInput">1. Изображение</label>
-                <input type="file" id="imageInput" accept="image/*">
-                <div class="hint">Подходит любой формат, который открывается в браузере (JPG, PNG, WEBP…)</div>
+                <label for="imageInput">
+                    <span>📷</span>
+                    <span>Изображение</span>
+                </label>
+                <input type="file" id="imageInput" accept="image/*" aria-label="Выберите изображение">
+                <div class="hint">Поддерживаются форматы: JPG, PNG, WEBP, GIF</div>
             </div>
 
             <div class="control-group">
-                <label for="beadWidth">2. Ширина в бусинах</label>
-                <input type="number" id="beadWidth" min="10" max="300" value="60">
+                <label for="beadWidth">
+                    <span>📏</span>
+                    <span>Ширина в бусинах</span>
+                </label>
+                <input type="number" id="beadWidth" min="10" max="300" value="60" aria-label="Ширина схемы в бусинах">
                 <div class="hint">
                     Рекомендуемый диапазон: 30–150. Высота пересчитается автоматически.
                     <span id="beadHeightPreview" style="display: none; margin-left: 8px; color: #38bdf8; font-weight: 600;">
@@ -35,33 +44,37 @@
             </div>
 
             <div class="control-group">
-                <label for="colorCount">3. Максимум цветов</label>
-                <input type="number" id="colorCount" min="2" max="60" value="8" disabled>
-                <div class="hint">Цвета подбираются автоматически (k-means по RGB).</div>
+                <label for="colorCount">
+                    <span>🎨</span>
+                    <span>Максимум цветов</span>
+                </label>
+                <input type="number" id="colorCount" min="2" max="60" value="8" disabled aria-label="Максимальное количество цветов">
+                <div class="hint">Цвета подбираются автоматически алгоритмом k-means</div>
             </div>
 
             <div class="control-group">
-                <label style="display: flex; align-items: center; gap: 8px; cursor: pointer;">
-                    <input type="checkbox" id="autoColorCount" style="margin: 0;" checked>
-                    <span>Автоопределение количества цветов</span>
+                <label for="autoColorCount" style="display: flex; align-items: center; gap: 8px; cursor: pointer;">
+                    <input type="checkbox" id="autoColorCount" checked aria-label="Автоопределение количества цветов">
+                    <span>✨ Автоопределение количества цветов</span>
                 </label>
-                <div class="hint">Автоматически определяет оптимальное количество цветов на основе изображения.</div>
+                <div class="hint">Автоматически определяет оптимальное количество цветов на основе изображения</div>
             </div>
 
             <div class="control-group">
-                <label style="display: flex; align-items: center; gap: 8px; cursor: pointer;">
-                    <input type="checkbox" id="showGrid" style="margin: 0;">
-                    <span>Показать сетку на пиксельном изображении</span>
+                <label for="showGrid" style="display: flex; align-items: center; gap: 8px; cursor: pointer;">
+                    <input type="checkbox" id="showGrid" aria-label="Показать сетку">
+                    <span>🔲 Показать сетку на пиксельном изображении</span>
                 </label>
-                <div class="hint">Включает отображение сетки на цветном изображении для удобства подсчета бусин.</div>
+                <div class="hint">Включает отображение сетки для удобства подсчета бусин</div>
             </div>
         </div>
 
         <div class="top-row">
-            <button class="btn" id="convertBtn">
+            <button class="btn" id="convertBtn" aria-label="Сгенерировать схему">
+                <span>⚡</span>
                 <span>Сгенерировать схему</span>
             </button>
-            <div id="status" class="status">
+            <div id="status" class="status" role="status" aria-live="polite">
                 Изображение ещё не загружено.
             </div>
         </div>
@@ -70,15 +83,17 @@
             <div class="canvas-wrapper">
                 <div class="canvas-wrapper-header">
                     <div>
-                        <h2>Цветное пиксельное изображение</h2>
+                        <h2>🎨 Цветное пиксельное изображение</h2>
                         <div class="hint">Это вид, как будет выглядеть вышивка в цвете (1 пиксель = 1 бусина). Кликните на изображение для увеличения.</div>
                     </div>
-                    <div style="display: flex; gap: 8px;">
-                        <button class="btn-secondary btn" id="downloadColorBtn">
-                            Скачать PNG
+                    <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+                        <button class="btn-secondary btn" id="downloadColorBtn" aria-label="Скачать цветное изображение">
+                            <span>💾</span>
+                            <span>Скачать PNG</span>
                         </button>
-                        <button class="btn-secondary btn" id="printColorBtn" style="display: none;">
-                            Печать A4
+                        <button class="btn-secondary btn" id="printColorBtn" style="display: none;" aria-label="Печать цветного изображения">
+                            <span>🖨️</span>
+                            <span>Печать A4</span>
                         </button>
                     </div>
                 </div>
@@ -88,15 +103,17 @@
             <div class="canvas-wrapper">
                 <div class="canvas-wrapper-header">
                     <div>
-                        <h2>Схема по символам</h2>
+                        <h2>🔤 Схема по символам</h2>
                         <div class="hint">Каждый символ соответствует цвету из легенды ниже. Кликните на изображение для увеличения.</div>
                     </div>
-                    <div style="display: flex; gap: 8px;">
-                        <button class="btn-secondary btn" id="downloadSymbolBtn">
-                            Скачать PNG
+                    <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+                        <button class="btn-secondary btn" id="downloadSymbolBtn" aria-label="Скачать схему по символам">
+                            <span>💾</span>
+                            <span>Скачать PNG</span>
                         </button>
-                        <button class="btn-secondary btn" id="printSymbolBtn" style="display: none;">
-                            Печать A4
+                        <button class="btn-secondary btn" id="printSymbolBtn" style="display: none;" aria-label="Печать схемы по символам">
+                            <span>🖨️</span>
+                            <span>Печать A4</span>
                         </button>
                     </div>
                 </div>
@@ -104,20 +121,22 @@
             </div>
         </div>
 
-        <div class="legend">
+        <section class="legend">
             <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
                 <div>
-                    <h2>Легенда цветов</h2>
+                    <h2>📋 Легенда цветов</h2>
                     <div class="hint">
                         Таблица «символ → цвет». Цвета указаны в формате HEX (#RRGGBB), чтобы подобрать реальные бусины.
                     </div>
                 </div>
-                <div style="display: flex; gap: 8px;">
-                    <button class="btn-secondary btn" id="downloadListBtn" style="display: none;">
-                        Скачать список (PNG)
+                <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+                    <button class="btn-secondary btn" id="downloadListBtn" style="display: none;" aria-label="Скачать список бусин">
+                        <span>💾</span>
+                        <span>Скачать список (PNG)</span>
                     </button>
-                    <button class="btn-secondary btn" id="printListBtn" style="display: none;">
-                        Печать A4
+                    <button class="btn-secondary btn" id="printListBtn" style="display: none;" aria-label="Печать списка бусин">
+                        <span>🖨️</span>
+                        <span>Печать A4</span>
                     </button>
                 </div>
             </div>
@@ -140,16 +159,16 @@
             </div>
         </div>
 
-        <div class="footer">
-            Подсказка: если схема получается слишком большой, уменьшите ширину в бусинах.
-        </div>
+        <footer class="footer">
+            💡 Подсказка: если схема получается слишком большой, уменьшите ширину в бусинах.
+        </footer>
     </div>
 </div>
 
 <!-- Модальное окно для настроек печати -->
-<div id="printModal" style="display: none; position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: rgba(0,0,0,0.7); z-index: 1000; align-items: center; justify-content: center;">
+<div id="printModal" role="dialog" aria-labelledby="printModalTitle" aria-modal="true" style="display: none; position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: rgba(0,0,0,0.7); z-index: 1000; align-items: center; justify-content: center;">
     <div style="background: #020617; border-radius: 16px; padding: 24px; max-width: 600px; width: 90%; border: 1px solid #1e293b; max-height: 90vh; overflow-y: auto;">
-        <h2 style="margin-top: 0;">Настройки печати A4</h2>
+        <h2 id="printModalTitle" style="margin-top: 0;">🖨️ Настройки печати A4</h2>
         <div class="control-group" style="margin-bottom: 16px;">
             <label>Листов по горизонтали (0 = автоматически)</label>
             <input type="number" id="printPagesX" min="0" max="5" value="0">
@@ -171,9 +190,12 @@
                 Загрузка превью...
             </div>
         </div>
-        <div style="display: flex; gap: 12px; justify-content: flex-end;">
-            <button class="btn-secondary btn" id="printCancelBtn">Отмена</button>
-            <button class="btn" id="printConfirmBtn">Сгенерировать</button>
+        <div style="display: flex; gap: 12px; justify-content: flex-end; flex-wrap: wrap;">
+            <button class="btn-secondary btn" id="printCancelBtn" aria-label="Отменить печать">Отмена</button>
+            <button class="btn" id="printConfirmBtn" aria-label="Сгенерировать страницы для печати">
+                <span>⚡</span>
+                <span>Сгенерировать</span>
+            </button>
         </div>
     </div>
 </div>
