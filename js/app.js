@@ -34,7 +34,6 @@ class App {
             beadHeightPreview: document.getElementById("beadHeightPreview"),
             beadHeightValue: document.getElementById("beadHeightValue"),
             colorCountInput: document.getElementById("colorCount"),
-            cellSizeSelect: document.getElementById("cellSize"),
             showGridCheckbox: document.getElementById("showGrid"),
             convertBtn: document.getElementById("convertBtn"),
             downloadColorBtn: document.getElementById("downloadColorBtn"),
@@ -197,7 +196,7 @@ class App {
         try {
             const beadWidth = parseInt(this.elements.beadWidthInput.value, 10);
             const colorCount = parseInt(this.elements.colorCountInput.value, 10);
-            const cellSize = parseInt(this.elements.cellSizeSelect.value, 10);
+            const cellSize = 28; // Максимальное качество по умолчанию
 
             // Генерируем схему
             const result = this.beadGenerator.generate(beadWidth, colorCount);
@@ -264,13 +263,15 @@ class App {
         if (this.state.beadWidth > 0 && this.state.beadHeight > 0 && 
             this.state.palette.length > 0 && this.state.assignments.length > 0) {
             const showGrid = this.elements.showGridCheckbox.checked;
+            const cellSize = 28; // Максимальное качество по умолчанию
             drawColorCanvas(
                 this.elements.colorCanvas,
                 this.state.beadWidth,
                 this.state.beadHeight,
                 this.state.palette,
                 this.state.assignments,
-                showGrid
+                showGrid,
+                cellSize // Передаем cellSize для согласованности размеров
             );
         }
     }
@@ -328,7 +329,7 @@ class App {
             this.elements.printPagesX.parentElement.style.display = 'none';
             this.elements.printPagesY.parentElement.style.display = 'none';
             
-            const cellSize = parseInt(this.elements.cellSizeSelect.value, 10);
+            const cellSize = 28; // Максимальное качество по умолчанию
             const tempResult = generatePrintList(
                 this.state.palette,
                 this.state.assignments,
@@ -342,7 +343,7 @@ class App {
             this.elements.printPagesX.parentElement.style.display = 'block';
             this.elements.printPagesY.parentElement.style.display = 'block';
 
-            const cellSize = type === 'symbol' ? parseInt(this.elements.cellSizeSelect.value, 10) : 1;
+            const cellSize = type === 'symbol' ? 28 : 1; // Максимальное качество по умолчанию для символов
             const showGrid = type === 'color' ? this.elements.showGridCheckbox.checked : false;
             
             if (type === 'symbol') {
@@ -517,7 +518,7 @@ class App {
                 pagesX = parseInt(this.elements.printPagesX.value, 10) || 0;
                 pagesY = parseInt(this.elements.printPagesY.value, 10) || 0;
 
-                const cellSize = type === 'symbol' ? parseInt(this.elements.cellSizeSelect.value, 10) : 1;
+                const cellSize = type === 'symbol' ? 28 : 1; // Максимальное качество по умолчанию для символов
                 const showGrid = type === 'color' ? this.elements.showGridCheckbox.checked : false;
 
                 if (pagesX === 0 || pagesY === 0) {
@@ -666,7 +667,7 @@ class App {
                 pagesX = parseInt(this.elements.printPagesX.value, 10) || 0;
                 pagesY = parseInt(this.elements.printPagesY.value, 10) || 0;
                 
-                const cellSize = parseInt(this.elements.cellSizeSelect.value, 10);
+                const cellSize = 28; // Максимальное качество по умолчанию
                 
                 const result = generatePrintSymbols(
                     this.state.beadWidth,
