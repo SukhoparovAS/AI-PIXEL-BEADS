@@ -12,9 +12,23 @@ import { GRID_SCALE } from '../config/constants.js';
  * @param {Array<Object>} palette - палитра цветов [{r, g, b}, ...]
  * @param {Array<number>} assignments - массив индексов кластеров для каждого пикселя
  * @param {boolean} showGrid - показывать ли сетку
+ * @param {number} pixelScale - масштаб пикселей (для совместимости, можно передать из cellSize)
  */
-export function drawColorCanvas(canvas, beadWidth, beadHeight, palette, assignments, showGrid = false) {
-    const scale = showGrid ? GRID_SCALE : 1;
+export function drawColorCanvas(canvas, beadWidth, beadHeight, palette, assignments, showGrid = false, pixelScale = null) {
+    // Используем минимальный масштаб для лучшей видимости в просмотрщике
+    // Если сетка включена, используем GRID_SCALE для правильного отображения сетки
+    // Если передан pixelScale (например, из cellSize), используем его для совместимости размеров
+    let scale;
+    if (showGrid) {
+        scale = GRID_SCALE;
+    } else if (pixelScale !== null && pixelScale > 0) {
+        // Используем переданный масштаб (например, cellSize) для совместимости с символьным изображением
+        scale = pixelScale;
+    } else {
+        // Минимальный масштаб по умолчанию для хорошей видимости
+        scale = 20;
+    }
+    
     canvas.width = beadWidth * scale;
     canvas.height = beadHeight * scale;
 

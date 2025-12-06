@@ -7,6 +7,7 @@ import ImageProcessor from './core/imageProcessor.js';
 import BeadGenerator from './core/beadGenerator.js';
 import StatusManager from './ui/statusManager.js';
 import LegendManager from './ui/legendManager.js';
+import ImageViewer from './ui/imageViewer.js';
 import { drawColorCanvas } from './canvas/colorCanvas.js';
 import { drawSymbolCanvas } from './canvas/symbolCanvas.js';
 import { generateListImage } from './canvas/listImage.js';
@@ -71,6 +72,7 @@ class App {
             this.elements.legendBody,
             this.elements.downloadListBtn
         );
+        this.imageViewer = new ImageViewer();
     }
 
     /**
@@ -106,6 +108,19 @@ class App {
         this.elements.printModal.addEventListener("click", (e) => {
             if (e.target === this.elements.printModal) {
                 this.closePrintModal();
+            }
+        });
+
+        // Обработчики кликов на canvas для полноэкранного просмотра
+        this.elements.colorCanvas.addEventListener("click", () => {
+            if (this.elements.colorCanvas.width > 0 && this.elements.colorCanvas.height > 0) {
+                this.imageViewer.open(this.elements.colorCanvas);
+            }
+        });
+
+        this.elements.symbolCanvas.addEventListener("click", () => {
+            if (this.elements.symbolCanvas.width > 0 && this.elements.symbolCanvas.height > 0) {
+                this.imageViewer.open(this.elements.symbolCanvas);
             }
         });
     }
@@ -200,7 +215,8 @@ class App {
                 result.beadHeight,
                 result.palette,
                 result.assignments,
-                showGrid
+                showGrid,
+                cellSize // Передаем cellSize для согласованности размеров
             );
 
             drawSymbolCanvas(
