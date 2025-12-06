@@ -11,6 +11,7 @@ import LegendManager from './ui/legendManager.js';
 import ImageViewer from './ui/imageViewer.js';
 import ProgressManager from './ui/progressManager.js';
 import ProjectManager from './ui/projectManager.js';
+import ImageCropper from './ui/imageCropper.js';
 import { drawColorCanvas } from './canvas/colorCanvas.js';
 import { drawSymbolCanvas } from './canvas/symbolCanvas.js';
 import { generateListImage } from './canvas/listImage.js';
@@ -33,6 +34,7 @@ class App {
     initElements() {
         this.elements = {
             imageInput: document.getElementById("imageInput"),
+            editImageBtn: document.getElementById("editImageBtn"),
             beadWidthInput: document.getElementById("beadWidth"),
             beadHeightPreview: document.getElementById("beadHeightPreview"),
             beadHeightValue: document.getElementById("beadHeightValue"),
@@ -93,7 +95,11 @@ class App {
             aiAdditionalInstructions: document.getElementById("aiAdditionalInstructions"),
             aiAspectRatio: document.getElementById("aiAspectRatio"),
             generateAiImageBtn: document.getElementById("generateAiImageBtn"),
-            aiCostHint: document.getElementById("aiCostHint")
+            aiCostHint: document.getElementById("aiCostHint"),
+            cropImageModal: document.getElementById("cropImageModal"),
+            cropCanvas: document.getElementById("cropCanvas"),
+            cropImageCancelBtn: document.getElementById("cropImageCancelBtn"),
+            cropImageConfirmBtn: document.getElementById("cropImageConfirmBtn")
         };
     }
 
@@ -112,6 +118,7 @@ class App {
         this.progressManager = new ProgressManager();
         this.projectManager = new ProjectManager();
         this.aiImageGenerator = new AIImageGenerator();
+        this.imageCropper = new ImageCropper();
         
         // Загружаем сохраненный API ключ
         if (this.aiImageGenerator.loadApiKey()) {
@@ -258,6 +265,16 @@ class App {
             }
         });
 
+        // Обработчики для редактирования изображения
+        this.elements.editImageBtn.addEventListener("click", () => this.openCropImageModal());
+        this.elements.cropImageCancelBtn.addEventListener("click", () => this.closeCropImageModal());
+        this.elements.cropImageConfirmBtn.addEventListener("click", () => this.applyCropImage());
+        this.elements.cropImageModal.addEventListener("click", (e) => {
+            if (e.target === this.elements.cropImageModal) {
+                this.closeCropImageModal();
+            }
+        });
+
         // Обработчики для AI генерации
         this.elements.openaiApiKeyInput.addEventListener("change", () => {
             const apiKey = this.elements.openaiApiKeyInput.value.trim();
@@ -305,7 +322,9 @@ class App {
         // Закрытие модальных окон по Escape
         document.addEventListener("keydown", (e) => {
             if (e.key === "Escape") {
-                if (this.elements.colorEditModal.style.display === "flex") {
+                if (this.elements.cropImageModal.style.display === "flex") {
+                    this.closeCropImageModal();
+                } else if (this.elements.colorEditModal.style.display === "flex") {
                     this.closeColorEditModal();
                 } else if (this.elements.projectLoadModal.style.display === "flex") {
                     this.closeProjectLoadModal();
@@ -449,6 +468,9 @@ class App {
             dataTransfer.items.add(imageFile);
             this.elements.imageInput.files = dataTransfer.files;
             
+            // Показываем кнопку редактирования
+            this.elements.editImageBtn.style.display = 'block';
+            
             // Обновляем ширину в бусинах из параметров генерации
             this.elements.beadWidthInput.value = String(aiBeadWidth);
             this.updateHeightPreview();
@@ -581,6 +603,9 @@ class App {
             this.statusManager.ok(`Изображение загружено: ${img.width}×${img.height} px.`);
             this.updateHeightPreview();
             
+            // Показываем кнопку редактирования
+            this.elements.editImageBtn.style.display = 'block';
+            
             // Если включено автоопределение, обновляем количество цветов
             if (this.elements.autoColorCountCheckbox.checked) {
                 const estimatedColors = this.imageProcessor.estimateUniqueColors(60);
@@ -590,6 +615,61 @@ class App {
             this.imageProcessor.loadedImage = null;
             this.statusManager.error(error.message);
             this.elements.beadHeightPreview.style.display = 'none';
+            this.elements.editImageBtn.style.display = 'none';
+        }
+    }
+
+    /**
+     * Открывает модальное окно для обрезки изображения
+     */
+    openCropImageModal() {
+        const image = this.imageProcessor.getImage();
+        if (!image) {
+            this.statusManager.error("Изображение не загружено.");
+            return;
+        }
+
+        this.elements.cropImageModal.style.display = "flex";
+        this.imageCropper.init(this.elements.cropCanvas, image);
+    }
+
+    /**
+     * Закрывает модальное окно для обрезки изображения
+     */
+    closeCropImageModal() {
+        this.elements.cropImageModal.style.display = "none";
+        this.imageCropper.cleanup();
+    }
+
+    /**
+     * Применяет обрезку изображения
+     */
+    async applyCropImage() {
+        try {
+            // Обрезаем изображение
+            const croppedFile = await this.imageCropper.cropImage();
+            
+            // Загружаем обрезанное изображение
+            const img = await this.imageProcessor.loadImage(croppedFile);
+            
+            // Обновляем input для совместимости
+            const dataTransfer = new DataTransfer();
+            dataTransfer.items.add(croppedFile);
+            this.elements.imageInput.files = dataTransfer.files;
+            
+            this.statusManager.ok(`Изображение обрезано: ${img.width}×${img.height} px.`);
+            this.updateHeightPreview();
+            
+            // Если включено автоопределение, обновляем количество цветов
+            if (this.elements.autoColorCountCheckbox.checked) {
+                const estimatedColors = this.imageProcessor.estimateUniqueColors(60);
+                this.elements.colorCountInput.value = String(estimatedColors);
+            }
+            
+            // Закрываем модальное окно
+            this.closeCropImageModal();
+        } catch (error) {
+            this.statusManager.error(`Ошибка при обрезке: ${error.message}`);
         }
     }
 
@@ -1689,11 +1769,12 @@ class App {
                 this.elements.progressContainer
             );
 
-            // Получаем изображение как base64
+            // Получаем изображение как base64 (сжатое для экономии места)
             const image = this.imageProcessor.getImage();
             let imageData = null;
             if (image && this.elements.sourceCanvas.width > 0) {
-                imageData = this.elements.sourceCanvas.toDataURL('image/png');
+                // Сжимаем изображение перед сохранением для экономии места в LocalStorage
+                imageData = await this.compressImageForStorage(this.elements.sourceCanvas);
             }
 
             // Создаем миниатюру из цветного canvas
@@ -1747,6 +1828,44 @@ class App {
             this.progressManager.hide('saveProject');
             this.statusManager.error(`Ошибка при сохранении: ${error.message}`);
         }
+    }
+
+    /**
+     * Сжимает изображение для сохранения в LocalStorage
+     * @param {HTMLCanvasElement} canvas - canvas с изображением
+     * @returns {Promise<string>} data URL сжатого изображения
+     */
+    async compressImageForStorage(canvas) {
+        return new Promise((resolve) => {
+            // Максимальный размер для сохранения (чтобы не превысить лимит LocalStorage)
+            const maxWidth = 800;
+            const maxHeight = 800;
+            
+            const width = canvas.width;
+            const height = canvas.height;
+            
+            // Если изображение меньше максимального размера, просто сжимаем качество
+            if (width <= maxWidth && height <= maxHeight) {
+                // Используем JPEG с качеством 0.7 для уменьшения размера
+                resolve(canvas.toDataURL('image/jpeg', 0.7));
+                return;
+            }
+            
+            // Если изображение больше, уменьшаем его размер
+            const scale = Math.min(maxWidth / width, maxHeight / height);
+            const newWidth = Math.round(width * scale);
+            const newHeight = Math.round(height * scale);
+            
+            const tempCanvas = document.createElement('canvas');
+            tempCanvas.width = newWidth;
+            tempCanvas.height = newHeight;
+            const tempCtx = tempCanvas.getContext('2d');
+            
+            tempCtx.drawImage(canvas, 0, 0, newWidth, newHeight);
+            
+            // Используем JPEG с качеством 0.7 для уменьшения размера
+            resolve(tempCanvas.toDataURL('image/jpeg', 0.7));
+        });
     }
 
     /**
@@ -1924,6 +2043,8 @@ class App {
                         this.elements.sourceCanvas.height = img.height;
                         const ctx = this.elements.sourceCanvas.getContext('2d');
                         ctx.drawImage(img, 0, 0);
+                        // Показываем кнопку редактирования
+                        this.elements.editImageBtn.style.display = 'block';
                         resolve();
                     };
                     img.onerror = reject;

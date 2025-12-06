@@ -39,6 +39,10 @@
                 </label>
                 <input type="file" id="imageInput" accept="image/*" aria-label="Выберите изображение">
                 <div class="hint">Поддерживаются форматы: JPG, PNG, WEBP, GIF</div>
+                <button class="btn-secondary btn" id="editImageBtn" style="margin-top: var(--spacing-sm); width: 100%; display: none;" aria-label="Редактировать изображение">
+                    <span>✂️</span>
+                    <span>Редактировать изображение</span>
+                </button>
             </div>
 
             <div class="control-group">
@@ -347,6 +351,26 @@
         <div style="display: flex; gap: 12px; justify-content: flex-end;">
             <button class="btn-secondary btn" id="colorEditCancelBtn" aria-label="Отменить редактирование">Отмена</button>
             <button class="btn" id="colorEditConfirmBtn" aria-label="Применить изменения">
+                <span>✓</span>
+                <span>Применить</span>
+            </button>
+        </div>
+    </div>
+</div>
+
+<!-- Модальное окно для обрезки изображения -->
+<div id="cropImageModal" role="dialog" aria-labelledby="cropImageModalTitle" aria-modal="true" style="display: none; position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: rgba(0,0,0,0.9); z-index: 1002; align-items: center; justify-content: center;">
+    <div style="background: #020617; border-radius: 16px; padding: 24px; max-width: 90vw; max-height: 90vh; width: auto; border: 1px solid #1e293b; display: flex; flex-direction: column;">
+        <h2 id="cropImageModalTitle" style="margin-top: 0; margin-bottom: 16px;">✂️ Обрезка изображения</h2>
+        <div style="flex: 1; overflow: auto; display: flex; align-items: center; justify-content: center; margin-bottom: 16px;">
+            <canvas id="cropCanvas" style="max-width: 100%; max-height: 70vh; border: 1px solid #334155; border-radius: 8px; cursor: move;"></canvas>
+        </div>
+        <div class="hint" style="margin-bottom: 16px; text-align: center; font-size: 13px;">
+            Перетащите область обрезки или измените размер, потянув за углы. Синяя рамка показывает область, которая будет сохранена.
+        </div>
+        <div style="display: flex; gap: 12px; justify-content: flex-end;">
+            <button class="btn-secondary btn" id="cropImageCancelBtn" aria-label="Отменить обрезку">Отмена</button>
+            <button class="btn" id="cropImageConfirmBtn" aria-label="Применить обрезку">
                 <span>✓</span>
                 <span>Применить</span>
             </button>

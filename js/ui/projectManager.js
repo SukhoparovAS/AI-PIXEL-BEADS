@@ -74,11 +74,41 @@ class ProjectManager {
             }
 
             // Сохраняем в LocalStorage
-            localStorage.setItem(this.storageKey, JSON.stringify(projects));
+            try {
+                localStorage.setItem(this.storageKey, JSON.stringify(projects));
+            } catch (storageError) {
+                // Если превышен лимит, пытаемся освободить место
+                if (storageError.name === 'QuotaExceededError') {
+                    // Удаляем самые старые проекты, оставляя только 5 последних
+                    if (projects.length > 5) {
+                        projects.splice(5);
+                        try {
+                            localStorage.setItem(this.storageKey, JSON.stringify(projects));
+                            throw new Error('Недостаточно места в хранилище. Старые проекты были удалены. Попробуйте сохранить снова.');
+                        } catch (retryError) {
+                            // Если все равно не помещается, удаляем все проекты и пробуем сохранить только текущий
+                            localStorage.removeItem(this.storageKey);
+                            const singleProject = [project];
+                            try {
+                                localStorage.setItem(this.storageKey, JSON.stringify(singleProject));
+                                throw new Error('Недостаточно места в хранилище. Все старые проекты были удалены. Изображение было сжато, но если проблема повторится, попробуйте удалить другие проекты вручную.');
+                            } catch (finalError) {
+                                throw new Error('Недостаточно места в хранилище. Пожалуйста, удалите старые проекты или очистите данные браузера.');
+                            }
+                        }
+                    } else {
+                        throw new Error('Недостаточно места в хранилище. Пожалуйста, удалите старые проекты или очистите данные браузера.');
+                    }
+                }
+                throw storageError;
+            }
             
             return project.id;
         } catch (error) {
             console.error('Ошибка при сохранении проекта:', error);
+            if (error.message) {
+                throw error;
+            }
             throw new Error('Не удалось сохранить проект. Возможно, недостаточно места в хранилище.');
         }
     }
