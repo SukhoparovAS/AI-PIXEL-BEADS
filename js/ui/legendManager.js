@@ -9,6 +9,7 @@ class LegendManager {
     constructor(legendBodyElement, downloadButtonElement) {
         this.legendBody = legendBodyElement;
         this.downloadButton = downloadButtonElement;
+        this.onColorEdit = null; // Callback для редактирования цвета
     }
 
     /**
@@ -31,9 +32,11 @@ class LegendManager {
      * Обновляет таблицу легенды
      * @param {Array<Object>} palette - палитра цветов
      * @param {Array<number>} assignments - массив индексов кластеров
+     * @param {Function} onColorEdit - callback для редактирования цвета (colorIndex) => void
      */
-    update(palette, assignments) {
+    update(palette, assignments, onColorEdit = null) {
         this.legendBody.innerHTML = "";
+        this.onColorEdit = onColorEdit;
 
         const counts = this.countBeads(assignments, palette.length);
 
@@ -89,11 +92,31 @@ class LegendManager {
         cellSymbol.appendChild(badge);
         row.appendChild(cellSymbol);
 
-        // Цветной квадрат
+        // Цветной квадрат (кликабельный для редактирования)
         const cellColor = document.createElement("td");
         const colorBox = document.createElement("div");
         colorBox.className = "color-preview";
         colorBox.style.backgroundColor = hex;
+        colorBox.style.cursor = this.onColorEdit ? "pointer" : "default";
+        colorBox.title = this.onColorEdit ? "Кликните для редактирования цвета" : "";
+        
+        // Добавляем обработчик клика для редактирования
+        if (this.onColorEdit) {
+            colorBox.addEventListener("click", () => {
+                this.onColorEdit(originalIndex);
+            });
+            // Добавляем визуальную индикацию интерактивности
+            colorBox.style.transition = "transform 0.2s, box-shadow 0.2s";
+            colorBox.addEventListener("mouseenter", () => {
+                colorBox.style.transform = "scale(1.1)";
+                colorBox.style.boxShadow = "0 0 8px rgba(56, 189, 248, 0.5)";
+            });
+            colorBox.addEventListener("mouseleave", () => {
+                colorBox.style.transform = "scale(1)";
+                colorBox.style.boxShadow = "none";
+            });
+        }
+        
         cellColor.appendChild(colorBox);
         row.appendChild(cellColor);
 

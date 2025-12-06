@@ -12,7 +12,7 @@ import { drawColorCanvas } from './canvas/colorCanvas.js';
 import { drawSymbolCanvas } from './canvas/symbolCanvas.js';
 import { generateListImage } from './canvas/listImage.js';
 import { generatePrintSymbols, generatePrintColor, generatePrintList } from './canvas/printCanvas.js';
-import { downloadCanvas } from './utils/helpers.js';
+import { downloadCanvas, rgbToHex } from './utils/helpers.js';
 import { SYMBOLS } from './config/constants.js';
 
 class App {
@@ -54,7 +54,15 @@ class App {
             printPreviewContainer: document.getElementById("printPreviewContainer"),
             printPreview: document.getElementById("printPreview"),
             printCancelBtn: document.getElementById("printCancelBtn"),
-            printConfirmBtn: document.getElementById("printConfirmBtn"),
+            printDownloadBtn: document.getElementById("printDownloadBtn"),
+            printFormatPng: document.getElementById("printFormatPng"),
+            printFormatPdf: document.getElementById("printFormatPdf"),
+            colorEditModal: document.getElementById("colorEditModal"),
+            colorPicker: document.getElementById("colorPicker"),
+            colorHexInput: document.getElementById("colorHexInput"),
+            colorRgbInput: document.getElementById("colorRgbInput"),
+            colorEditCancelBtn: document.getElementById("colorEditCancelBtn"),
+            colorEditConfirmBtn: document.getElementById("colorEditConfirmBtn"),
             statusEl: document.getElementById("status"),
             colorCanvas: document.getElementById("colorCanvas"),
             symbolCanvas: document.getElementById("symbolCanvas"),
@@ -86,7 +94,9 @@ class App {
             beadHeight: 0,
             palette: [],
             assignments: [],
-            printType: null // 'color', 'symbol', 'list'
+            printType: null, // 'color', 'symbol', 'list'
+            editingColorIndex: null, // Индекс цвета в палитре, который редактируется
+            printPages: [] // Сохраненные страницы для PDF экспорта
         };
     }
 
@@ -107,10 +117,28 @@ class App {
         this.elements.printSymbolBtn.addEventListener("click", () => this.handlePrint('symbol'));
         this.elements.printListBtn.addEventListener("click", () => this.handlePrint('list'));
         this.elements.printCancelBtn.addEventListener("click", () => this.closePrintModal());
-        this.elements.printConfirmBtn.addEventListener("click", () => this.confirmPrint());
+        this.elements.printDownloadBtn.addEventListener("click", () => this.downloadPrintPages());
         this.elements.printModal.addEventListener("click", (e) => {
             if (e.target === this.elements.printModal) {
                 this.closePrintModal();
+            }
+        });
+        
+        // Обработчики для редактирования цвета
+        this.elements.colorEditCancelBtn.addEventListener("click", () => this.closeColorEditModal());
+        this.elements.colorEditConfirmBtn.addEventListener("click", () => this.confirmColorEdit());
+        this.elements.colorEditModal.addEventListener("click", (e) => {
+            if (e.target === this.elements.colorEditModal) {
+                this.closeColorEditModal();
+            }
+        });
+        this.elements.colorPicker.addEventListener("input", () => this.updateColorInputs());
+        this.elements.colorHexInput.addEventListener("input", () => this.updateColorFromHex());
+        
+        // Закрытие модального окна редактирования цвета по Escape
+        document.addEventListener("keydown", (e) => {
+            if (e.key === "Escape" && this.elements.colorEditModal.style.display === "flex") {
+                this.closeColorEditModal();
             }
         });
         
@@ -274,7 +302,10 @@ class App {
                 cellSize
             );
 
-            this.legendManager.update(result.palette, result.assignments);
+            // Обновляем легенду с поддержкой редактирования цветов
+            this.legendManager.update(result.palette, result.assignments, (colorIndex) => {
+                this.openColorEditModal(colorIndex);
+            });
 
             // Показываем кнопки печати
             this.elements.printColorBtn.style.display = "inline-flex";
@@ -425,7 +456,9 @@ class App {
     closePrintModal() {
         this.elements.printModal.style.display = "none";
         this.elements.printPreviewContainer.style.display = "none";
+        this.elements.printDownloadBtn.style.display = "none";
         this.state.printType = null;
+        this.state.printPages = [];
     }
 
     /**
@@ -634,6 +667,11 @@ class App {
                 
                 // Генерируем страницы и обновляем превью
                 generatePagesAsync().then(printPages => {
+                    // Сохраняем страницы для скачивания
+                    this.state.printPages = printPages;
+                    // Показываем кнопку скачивания
+                    this.elements.printDownloadBtn.style.display = "inline-flex";
+                    // Рендерим превью
                     this.renderPrintPreview(printPages, pagesX, pagesY, totalPages);
                 }).catch(error => {
                     console.error('Ошибка при генерации превью:', error);
@@ -736,15 +774,14 @@ class App {
     }
 
     /**
-     * Подтверждает и генерирует печатные версии
+     * Генерирует страницы для печати (без скачивания)
      */
-    confirmPrint() {
+    generatePrintPages() {
         const type = this.state.printType;
         if (!type) return;
 
         try {
             let pages;
-            let filename;
 
             if (type === 'symbol') {
                 let pagesX = parseInt(this.elements.printPagesX.value, 10) || 0;
@@ -767,7 +804,6 @@ class App {
                     pagesY
                 );
                 pages = result.pages;
-                filename = "beads_symbols_print";
             } else if (type === 'color') {
                 let pagesX = parseInt(this.elements.printPagesX.value, 10) || 0;
                 let pagesY = parseInt(this.elements.printPagesY.value, 10) || 0;
@@ -789,7 +825,6 @@ class App {
                     pagesY
                 );
                 pages = result.pages;
-                filename = "beads_color_print";
             } else { // list
                 const rowsPerPage = parseInt(this.elements.printRowsPerPage.value, 10) || 0;
                 
@@ -801,22 +836,231 @@ class App {
                     rowsPerPage
                 );
                 pages = result.pages;
-                filename = "beads_list_print";
             }
 
-            // Скачиваем все страницы
-            pages.forEach((canvas, index) => {
-                setTimeout(() => {
-                    downloadCanvas(canvas, `${filename}_page${index + 1}.png`);
-                }, index * 200); // Небольшая задержка между скачиваниями
-            });
+            // Сохраняем страницы
+            this.state.printPages = pages;
 
-            this.closePrintModal();
-            this.statusManager.ok(`Сгенерировано ${pages.length} страниц для печати.`);
+            // Показываем кнопку скачивания
+            this.elements.printDownloadBtn.style.display = "inline-flex";
+
+            this.statusManager.ok(`Сгенерировано ${pages.length} страниц. Выберите формат и нажмите "Скачать".`);
         } catch (error) {
             console.error(error);
             this.statusManager.error(`Ошибка при генерации печатной версии: ${error.message}`);
         }
+    }
+
+    /**
+     * Скачивает страницы в выбранном формате (PNG или PDF)
+     */
+    downloadPrintPages() {
+        const pages = this.state.printPages;
+        if (!pages || pages.length === 0) {
+            this.statusManager.error("Нет страниц для скачивания. Сначала сгенерируйте страницы.");
+            return;
+        }
+
+        const format = this.elements.printFormatPdf.checked ? 'pdf' : 'png';
+        const type = this.state.printType;
+
+        try {
+            if (format === 'pdf') {
+                // Экспорт в PDF
+                const { jsPDF } = window.jspdf;
+                const pdf = new jsPDF({
+                    orientation: 'portrait',
+                    unit: 'mm',
+                    format: 'a4'
+                });
+
+                const filename = type === 'symbol' ? 'beads_symbols_print.pdf' : 
+                               type === 'color' ? 'beads_color_print.pdf' : 
+                               'beads_list_print.pdf';
+
+                // Конвертируем каждую страницу canvas в изображение и добавляем в PDF
+                pages.forEach((canvas, index) => {
+                    if (index > 0) {
+                        pdf.addPage();
+                    }
+
+                    // Получаем размеры A4 в мм
+                    const a4Width = 210; // мм
+                    const a4Height = 297; // мм
+
+                    // Конвертируем canvas в изображение
+                    const imgData = canvas.toDataURL('image/png');
+                    
+                    // Добавляем изображение на страницу PDF (масштабируем под A4)
+                    pdf.addImage(imgData, 'PNG', 0, 0, a4Width, a4Height, undefined, 'FAST');
+                });
+
+                // Скачиваем PDF
+                pdf.save(filename);
+                
+                this.statusManager.ok(`PDF файл "${filename}" успешно создан.`);
+            } else {
+                // Экспорт в PNG (отдельные файлы)
+                const filename = type === 'symbol' ? 'beads_symbols_print' : 
+                               type === 'color' ? 'beads_color_print' : 
+                               'beads_list_print';
+
+                // Скачиваем все страницы
+                pages.forEach((canvas, index) => {
+                    setTimeout(() => {
+                        downloadCanvas(canvas, `${filename}_page${index + 1}.png`);
+                    }, index * 200); // Небольшая задержка между скачиваниями
+                });
+
+                this.statusManager.ok(`Скачано ${pages.length} PNG файлов.`);
+            }
+        } catch (error) {
+            console.error('Ошибка при скачивании:', error);
+            this.statusManager.error(`Ошибка при скачивании: ${error.message}`);
+        }
+    }
+
+    /**
+     * Открывает модальное окно для редактирования цвета
+     * @param {number} colorIndex - индекс цвета в палитре
+     */
+    openColorEditModal(colorIndex) {
+        if (colorIndex < 0 || colorIndex >= this.state.palette.length) {
+            return;
+        }
+
+        const color = this.state.palette[colorIndex];
+        this.state.editingColorIndex = colorIndex;
+
+        // Устанавливаем значения в модальном окне
+        const hex = rgbToHex(color.r, color.g, color.b);
+        this.elements.colorPicker.value = hex;
+        this.elements.colorHexInput.value = hex;
+        this.elements.colorRgbInput.value = `rgb(${color.r}, ${color.g}, ${color.b})`;
+
+        // Показываем модальное окно
+        this.elements.colorEditModal.style.display = "flex";
+    }
+
+    /**
+     * Закрывает модальное окно редактирования цвета
+     */
+    closeColorEditModal() {
+        this.elements.colorEditModal.style.display = "none";
+        this.state.editingColorIndex = null;
+    }
+
+    /**
+     * Обновляет поля HEX и RGB при изменении color picker
+     */
+    updateColorInputs() {
+        const hex = this.elements.colorPicker.value;
+        this.elements.colorHexInput.value = hex;
+
+        // Конвертируем HEX в RGB
+        const r = parseInt(hex.substr(1, 2), 16);
+        const g = parseInt(hex.substr(3, 2), 16);
+        const b = parseInt(hex.substr(5, 2), 16);
+        this.elements.colorRgbInput.value = `rgb(${r}, ${g}, ${b})`;
+    }
+
+    /**
+     * Обновляет color picker и RGB при изменении HEX
+     */
+    updateColorFromHex() {
+        let hex = this.elements.colorHexInput.value.trim();
+        
+        // Добавляем # если отсутствует
+        if (!hex.startsWith('#')) {
+            hex = '#' + hex;
+        }
+
+        // Валидация HEX формата
+        if (/^#[0-9A-Fa-f]{6}$/.test(hex)) {
+            this.elements.colorPicker.value = hex;
+            const r = parseInt(hex.substr(1, 2), 16);
+            const g = parseInt(hex.substr(3, 2), 16);
+            const b = parseInt(hex.substr(5, 2), 16);
+            this.elements.colorRgbInput.value = `rgb(${r}, ${g}, ${b})`;
+        }
+    }
+
+    /**
+     * Применяет изменения цвета и перерисовывает все canvas
+     */
+    confirmColorEdit() {
+        const colorIndex = this.state.editingColorIndex;
+        if (colorIndex === null || colorIndex < 0 || colorIndex >= this.state.palette.length) {
+            return;
+        }
+
+        try {
+            // Получаем новый цвет из HEX поля
+            let hex = this.elements.colorHexInput.value.trim();
+            if (!hex.startsWith('#')) {
+                hex = '#' + hex;
+            }
+
+            if (!/^#[0-9A-Fa-f]{6}$/.test(hex)) {
+                this.statusManager.error("Неверный формат HEX цвета. Используйте формат #RRGGBB");
+                return;
+            }
+
+            // Конвертируем HEX в RGB
+            const r = parseInt(hex.substr(1, 2), 16);
+            const g = parseInt(hex.substr(3, 2), 16);
+            const b = parseInt(hex.substr(5, 2), 16);
+
+            // Обновляем палитру
+            this.state.palette[colorIndex] = { r, g, b };
+
+            // Перерисовываем все canvas
+            this.redrawAllCanvases();
+
+            // Обновляем легенду с поддержкой редактирования цветов
+            this.legendManager.update(this.state.palette, this.state.assignments, (colorIndex) => {
+                this.openColorEditModal(colorIndex);
+            });
+
+            this.closeColorEditModal();
+            this.statusManager.ok(`Цвет обновлен: ${hex}`);
+        } catch (error) {
+            console.error('Ошибка при обновлении цвета:', error);
+            this.statusManager.error(`Ошибка при обновлении цвета: ${error.message}`);
+        }
+    }
+
+    /**
+     * Перерисовывает все canvas после изменения палитры
+     */
+    redrawAllCanvases() {
+        if (this.state.beadWidth === 0 || this.state.beadHeight === 0) {
+            return;
+        }
+
+        const cellSize = 28; // Максимальное качество по умолчанию
+        const showGrid = this.elements.showGridCheckbox.checked;
+
+        // Перерисовываем цветное изображение
+        drawColorCanvas(
+            this.elements.colorCanvas,
+            this.state.beadWidth,
+            this.state.beadHeight,
+            this.state.palette,
+            this.state.assignments,
+            showGrid,
+            cellSize
+        );
+
+        // Перерисовываем схему с символами
+        drawSymbolCanvas(
+            this.elements.symbolCanvas,
+            this.state.beadWidth,
+            this.state.beadHeight,
+            this.state.palette,
+            this.state.assignments,
+            cellSize
+        );
     }
 }
 
